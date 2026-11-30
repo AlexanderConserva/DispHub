@@ -53,7 +53,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         [new LanguageChoice(null, Loc.Get("Settings_LanguageWindows")), .. Loc.Languages.Select(l => new LanguageChoice(l, Loc.NativeName(l)))];
 
     public IReadOnlyList<PreviewPictureChoice> PreviewPictures { get; } =
-        [.. Controls.ColorPreview.Pictures.Select(p => new PreviewPictureChoice(p, Loc.Get($"Preview_{p}"), Controls.ColorPreview.Original(p)))];
+        [.. Controls.ColorPreview.Pictures.Select(p => new PreviewPictureChoice(p, Loc.Get($"Preview_{p}")))];
 
     /// <summary>Filled in by the main window: the pages the window can open on.</summary>
     public IReadOnlyList<StartPageChoice> StartPages { get; set; } = [];
@@ -325,8 +325,10 @@ public sealed record LanguageChoice(string? Code, string Name)
     public override string ToString() => Name;
 }
 
-public sealed record PreviewPictureChoice(string Id, string Name, ImageSource Image)
+public sealed record PreviewPictureChoice(string Id, string Name)
 {
+    public ImageSource Image => field ??= Controls.ColorPreview.Original(Id);
+
     public override string ToString() => Name;
 }
 

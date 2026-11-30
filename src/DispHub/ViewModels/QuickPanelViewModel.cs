@@ -20,15 +20,24 @@ public sealed partial class QuickPanelViewModel : ObservableObject
 {
     private readonly AppController _app;
     private bool _loading;
+    private bool _isVisible = true;
     private Guid? _adjusting;
 
     public QuickPanelViewModel(AppController app)
     {
         _app = app;
-        _app.StateChanged += (_, _) => Refresh();
-        _app.ConfigChanged += (_, _) => Refresh();
-        _app.ProfileEdited += (_, _) => Refresh();
-        _app.PowerChanged += (_, _) => Refresh();
+        _app.StateChanged += (_, _) => RefreshIfVisible();
+        _app.ConfigChanged += (_, _) => RefreshIfVisible();
+        _app.ProfileEdited += (_, _) => RefreshIfVisible();
+        _app.PowerChanged += (_, _) => RefreshIfVisible();
+    }
+
+    internal void SetVisible(bool visible) => _isVisible = visible;
+
+    private void RefreshIfVisible()
+    {
+        if (_isVisible)
+            Refresh();
     }
 
     /// <summary>Opens the main window; set by the tray.</summary>

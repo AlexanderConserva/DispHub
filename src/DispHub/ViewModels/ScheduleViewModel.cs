@@ -34,6 +34,8 @@ public sealed partial class ScheduleViewModel : PageViewModel
     private List<ScheduleSlot>? _customSlots;
     private bool _loading;
     private bool _ownChange;
+    private bool _isShown;
+    private bool _loadDirty;
 
     public ScheduleViewModel(AppController app, IUpgradeService upgrade, TimeProvider time)
         : base(Loc.Get("Nav_Schedule"), Wpf.Ui.Controls.SymbolRegular.CalendarClock24)
@@ -44,13 +46,26 @@ public sealed partial class ScheduleViewModel : PageViewModel
         _clock.Tick += (_, _) => RefreshTimeline();
         _app.ConfigChanged += (_, _) =>
         {
+            if (!_isShown)
+            {
+                _loadDirty = true;
+                return;
+            }
             if (_ownChange)
                 RefreshTimeline();
             else
                 Load();
         };
-        _app.StateChanged += (_, _) => RefreshStatus();
-        _app.PowerChanged += (_, _) => RefreshStatus();
+        _app.StateChanged += (_, _) =>
+        {
+            if (_isShown)
+                RefreshStatus();
+        };
+        _app.PowerChanged += (_, _) =>
+        {
+            if (_isShown)
+                RefreshStatus();
+        };
         Load();
     }
 
@@ -116,11 +131,24 @@ public sealed partial class ScheduleViewModel : PageViewModel
 
     public override void OnShown()
     {
-        RefreshTimeline();
+        _isShown = true;
+        if (_loadDirty)
+        {
+            _loadDirty = false;
+            Load();
+        }
+        else
+        {
+            RefreshTimeline();
+        }
         _clock.Start();
     }
 
-    public override void OnHidden() => _clock.Stop();
+    public override void OnHidden()
+    {
+        _isShown = false;
+        _clock.Stop();
+    }
 
     /// <summary>"30 min", "1 h", "1 h 30 min".</summary>
     internal static string Duration(int minutes)
@@ -371,7 +399,8 @@ public sealed partial class ScheduleViewModel : PageViewModel
 
         var segments = new List<TimelineSegment>();
         IReadOnlyList<ScheduleOccurrence> occurrences = ScheduleTimeline.ForDay(schedule, day, zone, Valid);
-        if (ScheduleTimeline.Locate(schedule, midnight, zone, Valid) is { } atMidnight && (occurrences.Count == 0 || occurrences[0].Start > midnight))
+        SchedulePosition? atMidnight = ScheduleTimeline.Locate(schedule, midnight, zone, Valid);
+        if (atMidnight is not null && (occurrences.Count == 0 || occurrences[0].Start > midnight))
         {
             double end = occurrences.Count > 0 ? (occurrences[0].Start - midnight).TotalMinutes : 24 * 60;
             segments.Add(Segment(atMidnight.Current.Slot, null, 0, end, 0));
@@ -394,7 +423,7 @@ public sealed partial class ScheduleViewModel : PageViewModel
         }
 
         Guid? ProfileOf(TimelineSegment segment) =>
-            schedule.Slots.Find(s => s.Id == segment.SlotId)?.ProfileId ?? ScheduleTimeline.Locate(schedule, midnight, zone, Valid)?.Current.Slot.ProfileId;
+            schedule.Slots.Find(s => s.Id == segment.SlotId)?.ProfileId ?? atMidnight?.Current.Slot.ProfileId;
     }
 
     private void RefreshStatus()
