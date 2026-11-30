@@ -1,9 +1,13 @@
+# New versions wait a week (Dependabot's default is three days) before they're offered, so a broken or hijacked
+# release is usually caught by others first. Security updates are never delayed.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       nuget:
         patterns: ["*"]
@@ -14,6 +18,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
