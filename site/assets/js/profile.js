@@ -41,9 +41,21 @@
   if (shadows !== 0) parts.push(`Shadows +${shadows}`);
   if (vibrance !== 50) parts.push(`Vibrance ${vibrance}%`);
 
-  const name = (query.get("name") ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 40) || "Shared preset";
+  const name = (query.get("name") ?? "")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+    .trim()
+    .slice(0, 40) || "Shared preset";
+  const canonical = new URLSearchParams();
+  canonical.set("name", name);
+  if (brightness !== 0) canonical.set("b", String(brightness));
+  if (contrast !== 0) canonical.set("c", String(contrast));
+  if (gamma !== 1) canonical.set("g", gamma.toFixed(2));
+  if (temperature !== 6500) canonical.set("t", String(temperature));
+  if (vibrance !== 50) canonical.set("v", String(vibrance));
+  if (shadows !== 0) canonical.set("s", String(shadows));
+
   $("profile-name").textContent = name;
   $("profile-values").textContent = parts.length ? parts.join(" · ") : "Original colours";
-  $("profile-open").href = `disphub://preset${location.search}`;
+  $("profile-open").href = `disphub://preset?${canonical.toString()}`;
   document.title = `${name} · DispHub profile`;
 })();

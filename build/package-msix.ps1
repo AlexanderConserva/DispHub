@@ -32,20 +32,35 @@ if (-not $Version) {
     $props = [xml](Get-Content (Join-Path $root "Directory.Build.props"))
     $Version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
 }
+if ($Version -notmatch '^\d+\.\d+\.\d+([.-][A-Za-z0-9.-]+)?$') {
+    throw "Invalid version format: '$Version'"
+}
 # MSIX versions have four parts and the Store requires the last one to be 0.
 $packageVersion = (($Version -split "[.-]")[0..2] -join ".") + ".0"
 
 # Every language DispHub ships, English first as the default. Windows only offers a packaged app the languages its
 # manifest declares (and the Store lists only those), so a missing one would leave its speakers in English.
 $languages = @("en-US") + @(Get-ChildItem (Join-Path $root "src/DispHub/Localization") -Filter "Strings.*.resx" |
-    ForEach-Object { $_.BaseName.Substring("Strings.".Length) } | Sort-Object)
-$resources = ($languages | ForEach-Object { "<Resource Language=`"$_`" />" }) -join "`r`n    "
+    ForEach-Object {
+        $lang = $_.BaseName.Substring("Strings.".Length)
+        if ($lang -notmatch '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$') {
+            throw "Unexpected localization culture name in '$($_.Name)'."
+        }
+        $lang
+    } | Sort-Object)
+$resources = ($languages | ForEach-Object { "<Resource Language=`"$([System.Security.SecurityElement]::Escape($_))`" />" }) -join "`r`n    "
 
-# Locate makeappx and makepri from the Windows SDK build tools NuGet package.
-dotnet restore (Join-Path $PSScriptRoot "tools/Tools.csproj") | Out-Null
+# Locate makeappx and makepri from the pinned Windows SDK build tools NuGet package.
+$toolsProjPath = Join-Path $PSScriptRoot "tools/Tools.csproj"
+dotnet restore $toolsProjPath | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for Tools.csproj" }
+$toolsXml = [xml](Get-Content $toolsProjPath)
+$pinnedToolsVersion = ($toolsXml.Project.ItemGroup.PackageDownload | Where-Object { $_.Include -eq "Microsoft.Windows.SDK.BuildTools" } | Select-Object -First 1).Version.Trim('[', ']')
+if (-not $pinnedToolsVersion) { throw "Could not determine pinned Microsoft.Windows.SDK.BuildTools version from Tools.csproj" }
 $nuget = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME ".nuget/packages" }
-$toolsRoot = Get-ChildItem (Join-Path $nuget "microsoft.windows.sdk.buildtools") -Directory | Sort-Object Name | Select-Object -Last 1
-$bin = Get-ChildItem (Join-Path $toolsRoot.FullName "bin") -Directory | Where-Object { Test-Path (Join-Path $_.FullName "x64/makeappx.exe") } | Select-Object -Last 1
+$toolsRoot = Join-Path (Join-Path $nuget "microsoft.windows.sdk.buildtools") $pinnedToolsVersion
+if (-not (Test-Path $toolsRoot)) { throw "Pinned Microsoft.Windows.SDK.BuildTools $pinnedToolsVersion not found in $nuget" }
+$bin = Get-ChildItem (Join-Path $toolsRoot "bin") -Directory | Where-Object { Test-Path (Join-Path $_.FullName "x64/makeappx.exe") } | Select-Object -Last 1
 $makeappx = Join-Path $bin.FullName "x64/makeappx.exe"
 $makepri = Join-Path $bin.FullName "x64/makepri.exe"
 
@@ -53,6 +68,7 @@ New-Item -ItemType Directory -Force $artifacts | Out-Null
 $packages = @()
 
 foreach ($arch in $Architectures) {
+    if ($arch -notmatch '^(x64|arm64|x86)$') { throw "Unsupported architecture: '$arch'" }
     $layout = Join-Path $artifacts "layout-$arch"
     if (Test-Path $layout) { Remove-Item -Recurse -Force $layout }
 
@@ -62,11 +78,11 @@ foreach ($arch in $Architectures) {
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $arch" }
 
     $manifest = (Get-Content (Join-Path $root "packaging/AppxManifest.xml") -Raw).
-        Replace('$IdentityName$', $identity.name).
-        Replace('$Publisher$', $identity.publisher).
-        Replace('$PublisherDisplayName$', $identity.publisherDisplayName).
-        Replace('$Version$', $packageVersion).
-        Replace('$Architecture$', $arch).
+        Replace('$IdentityName$', [System.Security.SecurityElement]::Escape($identity.name)).
+        Replace('$Publisher$', [System.Security.SecurityElement]::Escape($identity.publisher)).
+        Replace('$PublisherDisplayName$', [System.Security.SecurityElement]::Escape($identity.publisherDisplayName)).
+        Replace('$Version$', [System.Security.SecurityElement]::Escape($packageVersion)).
+        Replace('$Architecture$', [System.Security.SecurityElement]::Escape($arch)).
         Replace('$Resources$', $resources)
     Set-Content (Join-Path $layout "AppxManifest.xml") $manifest -Encoding utf8
     Copy-Item (Join-Path $root "packaging/Assets") (Join-Path $layout "Assets") -Recurse -Force
@@ -79,6 +95,7 @@ foreach ($arch in $Architectures) {
     Copy-Item (Join-Path $layout "Assets") (Join-Path $staging "Assets") -Recurse
     $priConfig = Join-Path $artifacts "priconfig.xml"
     & $makepri createconfig /cf $priConfig /dq ($languages -join "_") /pv 10.0.0 /o | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed for $arch" }
     & $makepri new /pr $staging /cf $priConfig /mn (Join-Path $staging "AppxManifest.xml") /of (Join-Path $layout "resources.pri") /o | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "makepri failed for $arch" }
 

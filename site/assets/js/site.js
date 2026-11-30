@@ -54,7 +54,7 @@
 
   // a small message at the bottom of the page
   let toastTimer = 0;
-  const toast = (html, ms = 3200) => {
+  const toast = (message, code = "", ms = 3200) => {
     let el = $(".toast");
     if (!el) {
       el = document.createElement("div");
@@ -62,7 +62,13 @@
       el.setAttribute("role", "status");
       document.body.append(el);
     }
-    el.innerHTML = html;
+    el.replaceChildren(document.createTextNode(message));
+    if (code) {
+      el.append(document.createTextNode(" "));
+      const codeEl = document.createElement("code");
+      codeEl.textContent = code;
+      el.append(codeEl);
+    }
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("show"), ms);
@@ -80,7 +86,6 @@
     }
     // the page's own language, from the button
     const said = copied ? btn.dataset.copied || "Copied. Paste it into Terminal:" : btn.dataset.run || "Run this in Terminal:";
-    const el = toast(`${said} <code></code>`);
-    $("code", el).textContent = text;
+    toast(said, text);
   }));
 })();

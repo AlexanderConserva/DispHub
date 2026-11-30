@@ -13,15 +13,39 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - name: Verify release ref and version
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content Directory.Build.props)
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tagVersion = $env:GITHUB_REF.Substring('refs/tags/v'.Length)
+            if ($tagVersion -ne $version) {
+              throw "Tag version '$tagVersion' does not match Directory.Build.props Version '$version'."
+            }
+          } elseif ($env:GITHUB_REF -ne 'refs/heads/main') {
+            throw "Manual release builds must run from main or a v* tag (got '$env:GITHUB_REF')."
+          }
       - run: dotnet test --project tests/DispHub.Tests/DispHub.Tests.csproj -c Release
       - name: Build MSIX bundle
         shell: pwsh
         run: ./build/package-msix.ps1 -Configuration Release
+      - name: Write SHA-256 checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem artifacts/*.msixbundle | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content artifacts/SHA256SUMS.txt -Encoding utf8
       - uses: actions/upload-artifact@v7
         with:
           name: msix
-          path: artifacts/*.msixbundle
+          path: |
+            artifacts/*.msixbundle
+            artifacts/SHA256SUMS.txt
           if-no-files-found: error
