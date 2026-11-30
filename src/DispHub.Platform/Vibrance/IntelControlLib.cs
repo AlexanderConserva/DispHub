@@ -50,8 +50,11 @@ internal sealed unsafe class IntelControlLib : IDisposable
 
     public static IntelControlLib? TryLoad()
     {
-        if (!Environment.Is64BitProcess || !NativeLibrary.TryLoad("ControlLib.dll", out nint library))
+        if (!Environment.Is64BitProcess ||
+            !NativeLibrary.TryLoad("ControlLib.dll", typeof(IntelControlLib).Assembly, DllImportSearchPath.System32, out nint library))
+        {
             return null;
+        }
 
         if (!NativeLibrary.TryGetExport(library, "ctlInit", out nint initAddress))
         {
@@ -88,6 +91,7 @@ internal sealed unsafe class IntelControlLib : IDisposable
         deviceCount = Math.Min(deviceCount, 16);
         if (_enumerateDevices(_api, &deviceCount, devices) != Success)
             return result;
+        deviceCount = Math.Min(deviceCount, 16);
 
         nint* displays = stackalloc nint[32];
         for (int d = 0; d < deviceCount; d++)
@@ -100,6 +104,7 @@ internal sealed unsafe class IntelControlLib : IDisposable
             displayCount = Math.Min(displayCount, 32);
             if (_enumerateDisplays(devices[d], &displayCount, displays) != Success)
                 continue;
+            displayCount = Math.Min(displayCount, 32);
 
             for (int i = 0; i < displayCount; i++)
             {
@@ -118,6 +123,8 @@ internal sealed unsafe class IntelControlLib : IDisposable
     /// <summary>Sets saturation: 0 is greyscale, 1 is unchanged, 2 is double.</summary>
     public bool SetSaturation(Display display, double saturation)
     {
+        if (_disposed || _setPipeConfig == null)
+            return false;
         if (Math.Abs(saturation - 1) < 0.001)
             return RestoreDefault(display);
 
@@ -144,6 +151,8 @@ internal sealed unsafe class IntelControlLib : IDisposable
 
     public bool RestoreDefault(Display display)
     {
+        if (_disposed || _setPipeConfig == null)
+            return false;
         var block = new BlockConfig
         {
             Size = (uint)sizeof(BlockConfig),
@@ -157,7 +166,7 @@ internal sealed unsafe class IntelControlLib : IDisposable
             NumBlocks = 1,
             Blocks = &block,
         };
-        return _setPipeConfig != null && _setPipeConfig(display.Handle, &set) == Success;
+        return _setPipeConfig(display.Handle, &set) == Success;
     }
 
     /// <summary>Row-major saturation matrix using Rec.709 luma weights.</summary>
