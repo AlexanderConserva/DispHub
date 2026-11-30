@@ -317,10 +317,15 @@ public sealed class ColorApplier : IColorApplier
         DateTimeOffset now = _time.GetUtcNow();
         if (now < _fastUntil)
             return FastInterval;
+        if (_watched.Count == 0 && _quickChecks.Count == 0 && !_dimmedByOther)
+            return Timeout.InfiniteTimeSpan;
         TimeSpan next = WatchdogInterval;
-        // Only while a profile is on: nothing to protect otherwise, and the PC can sleep in peace.
-        if (_watched.Count > 0 && (_wasIdle || _idleTime() >= IdleForDimming))
+        // While another program has dimmed the screen, poll input quickly so our profile comes back at once;
+        // otherwise check at the ramp interval while idle so the CPU stays in deeper sleep states.
+        if (_dimmedByOther)
             next = IdleInputInterval;
+        else if (_watched.Count > 0 && (_wasIdle || _idleTime() >= IdleForDimming))
+            next = IdleRampInterval;
         if (_quickChecks.Count > 0)
         {
             TimeSpan wait = _quickChecks.Min() - now;
@@ -558,6 +563,8 @@ public sealed class ColorApplier : IColorApplier
     /// <summary>Other programs, games and display events can reset the ramp. Put ours back, unless it keeps happening.</summary>
     private void Watchdog(MonitorTargets requested)
     {
+        if (_watched.Count == 0 && !_dimmedByOther)
+            return;
         DateTimeOffset now = _time.GetUtcNow();
         TimeSpan idle = _idleTime();
         if (idle >= IdleForDimming)

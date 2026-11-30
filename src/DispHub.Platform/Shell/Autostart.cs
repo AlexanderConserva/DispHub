@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using Microsoft.Win32;
 using Windows.ApplicationModel;
 
@@ -44,16 +45,10 @@ public sealed class Autostart : IAutostart
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "DispHub";
 
-    public async Task<AutostartState> GetStateAsync()
-    {
-        if (!PackageInfo.IsPackaged)
-            return ReadRunKey() is null ? AutostartState.Disabled : AutostartState.Enabled;
+    public Task<AutostartState> GetStateAsync() =>
+        PackageInfo.IsPackaged ? GetPackagedStateAsync() : Task.FromResult(ReadRunKey() is null ? AutostartState.Disabled : AutostartState.Enabled);
 
-        StartupTask task = await StartupTask.GetAsync(TaskId);
-        return Map(task.State);
-    }
-
-    public async Task<AutostartState> SetEnabledAsync(bool enabled)
+    public Task<AutostartState> SetEnabledAsync(bool enabled)
     {
         if (!PackageInfo.IsPackaged)
         {
@@ -62,9 +57,21 @@ public sealed class Autostart : IAutostart
                 key.SetValue(ValueName, $"\"{Environment.ProcessPath}\" {StartupArgument}");
             else
                 key.DeleteValue(ValueName, throwOnMissingValue: false);
-            return await GetStateAsync();
+            return Task.FromResult(ReadRunKey() is null ? AutostartState.Disabled : AutostartState.Enabled);
         }
+        return SetPackagedEnabledAsync(enabled);
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<AutostartState> GetPackagedStateAsync()
+    {
+        StartupTask task = await StartupTask.GetAsync(TaskId);
+        return Map(task.State);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<AutostartState> SetPackagedEnabledAsync(bool enabled)
+    {
         StartupTask task = await StartupTask.GetAsync(TaskId);
         if (enabled)
             return Map(await task.RequestEnableAsync());

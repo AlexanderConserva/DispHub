@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using Windows.ApplicationModel;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -22,21 +23,19 @@ public static class PackageInfo
     /// For the Store version: the language Windows picked for this app, which honours the per-app language setting.
     /// Null when unpackaged.
     /// </summary>
-    public static string? PreferredLanguage
+    public static string? PreferredLanguage => IsPackaged ? ReadPackagedPreferredLanguage() : null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadPackagedPreferredLanguage()
     {
-        get
+        try
         {
-            if (!IsPackaged)
-                return null;
-            try
-            {
-                IReadOnlyList<string> languages = global::Windows.Globalization.ApplicationLanguages.Languages;
-                return languages.Count > 0 ? languages[0] : null;
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
-            {
-                return null;
-            }
+            IReadOnlyList<string> languages = global::Windows.Globalization.ApplicationLanguages.Languages;
+            return languages.Count > 0 ? languages[0] : null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return null;
         }
     }
 
@@ -47,10 +46,11 @@ public static class PackageInfo
         return result != WIN32_ERROR.APPMODEL_ERROR_NO_PACKAGE;
     }
 
-    private static bool DetectStoreSigned()
+    private static bool DetectStoreSigned() => IsPackaged && ReadPackagedStoreSigned();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool ReadPackagedStoreSigned()
     {
-        if (!IsPackaged)
-            return false;
         try
         {
             return Package.Current.SignatureKind == PackageSignatureKind.Store;

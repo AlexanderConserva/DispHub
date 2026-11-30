@@ -91,7 +91,7 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
 
     private sealed class Watch(Action changed) : IDisposable
     {
-        private const int WaitMilliseconds = 1000;
+        private const int WaitMilliseconds = 30_000;
         private volatile bool _stopped;
 
         public void Start() => new Thread(Listen) { IsBackground = true, Name = "DispHub screen brightness changes" }.Start();

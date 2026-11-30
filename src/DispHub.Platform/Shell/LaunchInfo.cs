@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using Windows.ApplicationModel.Activation;
 
 namespace DispHub.Platform.Shell;
@@ -14,8 +15,21 @@ public static class LaunchInfo
     public static string[] GetArguments(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        if (!PackageInfo.IsPackaged)
-            return args;
+        return PackageInfo.IsPackaged ? GetPackagedArguments(args) : args;
+    }
+
+    /// <summary>True when Windows started DispHub at sign-in: the packaged StartupTask or the --startup Run-key argument.</summary>
+    public static bool IsStartupLaunch(IReadOnlyList<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Contains(Autostart.StartupArgument, StringComparer.OrdinalIgnoreCase))
+            return true;
+        return PackageInfo.IsPackaged && IsPackagedStartupLaunch();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string[] GetPackagedArguments(string[] args)
+    {
         try
         {
             if (global::Windows.ApplicationModel.AppInstance.GetActivatedEventArgs() is ProtocolActivatedEventArgs protocol)
@@ -27,14 +41,9 @@ public static class LaunchInfo
         return args;
     }
 
-    /// <summary>True when Windows started DispHub at sign-in: the packaged StartupTask or the --startup Run-key argument.</summary>
-    public static bool IsStartupLaunch(IReadOnlyList<string> args)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsPackagedStartupLaunch()
     {
-        ArgumentNullException.ThrowIfNull(args);
-        if (args.Contains(Autostart.StartupArgument, StringComparer.OrdinalIgnoreCase))
-            return true;
-        if (!PackageInfo.IsPackaged)
-            return false;
         try
         {
             return global::Windows.ApplicationModel.AppInstance.GetActivatedEventArgs()?.Kind == ActivationKind.StartupTask;
