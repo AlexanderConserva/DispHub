@@ -20,6 +20,7 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
     private const uint AuthnWinNT = 10;
     private const uint AuthzNone = 0;
     private const int WaitForever = -1; // WBEM_INFINITE
+    private const int WbemTimedOut = 0x00040004; // WBEM_S_TIMEDOUT
 
     public HardwareLevel? ReadLevel(MonitorInfo monitor) =>
         WithInstance(monitor, "WmiMonitorBrightness", (_, instance) =>
@@ -49,8 +50,14 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
             {
                 using (var name = new Bstr("WmiMonitorBrightnessMethods"))
                     services->GetObject(name, 0, null, &methods, null);
+                if (methods == null)
+                    return false;
                 methods->GetMethod("WmiSetBrightness", 0, &inputs, null);
+                if (inputs == null)
+                    return false;
                 inputs->SpawnInstance(0, &call);
+                if (call == null)
+                    return false;
                 Put(call, "Timeout", Number(VARENUM.VT_I4, 0));
                 Put(call, "Brightness", Number(VARENUM.VT_UI1, Math.Clamp(percent, 0, 100)));
                 using var target = new Bstr(path);
@@ -100,7 +107,8 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
 
         private void Listen()
         {
-            _ = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+            HRESULT coInit = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+            bool uninit = coInit.Succeeded;
             IWbemLocator* locator = null;
             IWbemServices* services = null;
             IEnumWbemClassObject* events = null;
@@ -116,14 +124,21 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
                         WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_FORWARD_ONLY | WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_RETURN_IMMEDIATELY,
                         null, &events);
                 }
+                if (events == null)
+                    return;
                 while (!_stopped)
                 {
                     IWbemClassObject* happened = null;
                     uint count = 0;
-                    if (events->Next(WaitMilliseconds, 1, &happened, &count).Failed)
+                    HRESULT hr = events->Next(WaitMilliseconds, 1, &happened, &count);
+                    if (hr.Failed)
                         return;
-                    if (count == 0)
+                    if (count == 0 || happened == null)
+                    {
+                        if (hr.Value != WbemTimedOut)
+                            return;
                         continue;
+                    }
                     happened->Release();
                     if (!_stopped)
                         changed();
@@ -138,6 +153,8 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
                 Release(events);
                 Release(services);
                 Release(locator);
+                if (uninit)
+                    PInvoke.CoUninitialize();
             }
         }
     }
@@ -162,7 +179,8 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
     {
         if (!monitor.IsInternal || InstancePrefix(monitor.Key) is not { } prefix)
             return fallback;
-        _ = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+        HRESULT coInit = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+        bool uninit = coInit.Succeeded;
         IWbemLocator* locator = null;
         IWbemServices* services = null;
         IEnumWbemClassObject* found = null;
@@ -178,11 +196,13 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
                     WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_FORWARD_ONLY | WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_RETURN_IMMEDIATELY,
                     null, &found);
             }
+            if (found == null)
+                return fallback;
             while (true)
             {
                 IWbemClassObject* instance = null;
                 uint count = 0;
-                if (found->Next(WaitForever, 1, &instance, &count).Failed || count == 0)
+                if (found->Next(WaitForever, 1, &instance, &count).Failed || count == 0 || instance == null)
                     return fallback;
                 try
                 {
@@ -208,6 +228,8 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
             Release(found);
             Release(services);
             Release(locator);
+            if (uninit)
+                PInvoke.CoUninitialize();
         }
     }
 

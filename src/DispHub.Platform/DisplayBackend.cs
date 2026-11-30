@@ -29,6 +29,8 @@ public interface IDisplayBackend : IDisposable
 
 public sealed class WindowsDisplayBackend : IDisplayBackend
 {
+    private bool _disposed;
+
     public IVibranceProvider? Vibrance { get; private set; }
 
     public void Initialize()
@@ -51,5 +53,12 @@ public sealed class WindowsDisplayBackend : IDisplayBackend
 
     public RampLimits GetRampLimits() => RampLimits.ForGammaRange(GammaRange.Read());
 
-    public void Dispose() => Vibrance?.Dispose();
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        Vibrance?.Dispose();
+        Vibrance = null;
+    }
 }

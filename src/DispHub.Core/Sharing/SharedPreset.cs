@@ -21,6 +21,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
     public const string Scheme = "disphub";
     public const string WebPage = "https://getdisphub.com/p/";
     private const string Host = "preset";
+    private const int MaxLinkLength = 2048;
     private static readonly string[] WebHosts = ["getdisphub.com", "www.getdisphub.com"];
 
     /// <summary>The link to share: a web page, so it can be clicked where <c>disphub://</c> links can't.</summary>
@@ -53,7 +54,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
     public static bool TryParse(string? text, [NotNullWhen(true)] out SharedPreset? preset)
     {
         preset = null;
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxLinkLength)
             return false;
 
         string trimmed = text.Trim();
@@ -73,7 +74,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
             int equals = pair.IndexOf('=', StringComparison.Ordinal);
             if (equals <= 0)
                 continue;
-            query[pair[..equals]] = Uri.UnescapeDataString(pair[(equals + 1)..].Replace('+', ' '));
+            query.TryAdd(pair[..equals], Uri.UnescapeDataString(pair[(equals + 1)..].Replace('+', ' ')));
         }
 
         string name = CleanName(query.GetValueOrDefault("name"));
@@ -106,14 +107,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
         return uri.Query.TrimStart('?');
     }
 
-    private static string CleanName(string? name)
-    {
-        string cleaned = new((name ?? "").Where(ch => !char.IsControl(ch)).ToArray());
-        cleaned = cleaned.Trim();
-        if (cleaned.Length == 0)
-            return "Shared preset";
-        return cleaned.Length > ConfigNormalizer.MaxNameLength ? cleaned[..ConfigNormalizer.MaxNameLength] : cleaned;
-    }
+    private static string CleanName(string? name) => ConfigNormalizer.CleanName(name, "Shared preset");
 
     private static int Int(Dictionary<string, string> query, string key, int fallback) =>
         query.TryGetValue(key, out string? value) && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int result)

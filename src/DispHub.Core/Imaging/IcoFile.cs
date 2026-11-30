@@ -12,10 +12,11 @@ public static class IcoFile
 
     public static IReadOnlyList<Frame> ReadFrames(ReadOnlySpan<byte> ico)
     {
-        if (ico.Length < 6 || BinaryPrimitives.ReadUInt16LittleEndian(ico[2..]) != 1)
+        if (ico.Length < 6 || BinaryPrimitives.ReadUInt16LittleEndian(ico) != 0 || BinaryPrimitives.ReadUInt16LittleEndian(ico[2..]) != 1)
             return [];
         int count = BinaryPrimitives.ReadUInt16LittleEndian(ico[4..]);
-        var frames = new List<Frame>(count);
+        int maxPossible = (ico.Length - 6) / 16;
+        var frames = new List<Frame>(Math.Min(count, maxPossible));
         for (int i = 0; i < count; i++)
         {
             int entry = 6 + (i * 16);

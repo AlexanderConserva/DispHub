@@ -44,12 +44,7 @@ public static class ConfigNormalizer
                 fixes.Add($"Gave profile '{profile.Name}' a new ID.");
             }
 
-            string name = (profile.Name ?? "").Trim();
-            if (name.Length == 0)
-                name = "Profile";
-            if (name.Length > MaxNameLength)
-                name = name[..MaxNameLength];
-            profile.Name = name;
+            profile.Name = CleanName(profile.Name, "Profile");
 
             ColorSettings color = (profile.Color ?? ColorSettings.Neutral).Clamp();
             if (color != profile.Color)
@@ -75,6 +70,26 @@ public static class ConfigNormalizer
         if (config.ActiveProfileId is null || !seenIds.Contains(config.ActiveProfileId.Value))
             config.ActiveProfileId = config.Profiles[0].Id;
 
+        foreach (AppRule? rule in config.AppRules)
+        {
+            if (rule is null)
+                continue;
+            if (rule.Path is not null && !IsLocalDrivePath(rule.Path))
+            {
+                rule.Path = null;
+                fixes.Add($"Cleared non-local path on app rule '{rule.Executable}'.");
+            }
+            if (!string.IsNullOrWhiteSpace(rule.Executable))
+            {
+                string exec = rule.Executable.Replace("\0", "", StringComparison.Ordinal).Trim();
+                if ((exec.Contains('\\', StringComparison.Ordinal) || exec.Contains('/', StringComparison.Ordinal)) && !IsLocalDrivePath(exec))
+                {
+                    exec = Path.GetFileName(exec);
+                    fixes.Add($"Normalized non-local app rule executable to '{exec}'.");
+                }
+                rule.Executable = exec;
+            }
+        }
         int removedRules = config.AppRules.RemoveAll(r =>
             r is null || string.IsNullOrWhiteSpace(r.Executable) || !seenIds.Contains(r.ProfileId));
         if (removedRules > 0)
@@ -117,10 +132,22 @@ public static class ConfigNormalizer
         return fixes;
     }
 
+    /// <summary>True only for a local drive path such as <c>C:\...</c>, rejecting UNC (<c>\\</c>, <c>//</c>, <c>\\?\UNC\</c>) and device paths.</summary>
+    public static bool IsLocalDrivePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Contains('\0', StringComparison.Ordinal))
+            return false;
+        string trimmed = path.Trim();
+        return trimmed.Length >= 3 &&
+               char.IsAsciiLetter(trimmed[0]) &&
+               trimmed[1] == ':' &&
+               (trimmed[2] == '\\' || trimmed[2] == '/');
+    }
+
     /// <summary>Trims a name, drops control characters and limits its length.</summary>
     public static string CleanName(string? name, string fallback)
     {
-        string cleaned = new string((name ?? "").Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        string cleaned = new string((name ?? "").Where(ch => !char.IsControl(ch) && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.Format).ToArray()).Trim();
         if (cleaned.Length == 0)
             return fallback;
         return cleaned.Length > MaxNameLength ? cleaned[..MaxNameLength] : cleaned;

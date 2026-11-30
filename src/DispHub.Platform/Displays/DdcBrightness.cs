@@ -70,8 +70,11 @@ public sealed class DdcBrightness : IHardwareBrightness
     private static unsafe HardwareLevel? Read(HANDLE handle)
     {
         uint current = 0, maximum = 0;
-        if (PInvoke.GetVCPFeatureAndVCPFeatureReply(handle, Luminance, null, &current, &maximum) == 0 || maximum == 0)
+        if (PInvoke.GetVCPFeatureAndVCPFeatureReply(handle, Luminance, null, &current, &maximum) == 0 ||
+            maximum == 0 || maximum > int.MaxValue || current > int.MaxValue)
+        {
             return null;
+        }
         return new HardwareLevel((int)current, (int)maximum);
     }
 
@@ -125,7 +128,14 @@ public sealed class DdcBrightness : IHardwareBrightness
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static unsafe BOOL Collect(HMONITOR monitor, HDC dc, RECT* clip, LPARAM data)
     {
-        ((List<HMONITOR>)GCHandle.FromIntPtr(data).Target!).Add(monitor);
+        try
+        {
+            ((List<HMONITOR>)GCHandle.FromIntPtr(data).Target!).Add(monitor);
+        }
+        catch
+        {
+            // Never let a managed exception unwind across the native EnumDisplayMonitors callback boundary.
+        }
         return true;
     }
 }
