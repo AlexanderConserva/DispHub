@@ -3,7 +3,8 @@ name: Smoke test
 # Starts the app on Windows Server 2022, which has Windows 10's code base, and keeps a screenshot of every page.
 on:
   pull_request:
-    paths: ["src/**", "build/smoke-test.ps1", ".github/workflows/smoke.yml"]
+    # Also when packages or the SDK change, since they change the app too.
+    paths: ["src/**", "Directory.*.props", "global.json", "build/smoke-test.ps1", ".github/workflows/smoke.yml"]
   workflow_dispatch:
 
 permissions:
