@@ -25,6 +25,7 @@ public partial class QuickPanel : Wpf.Ui.Controls.FluentWindow
     public QuickPanel(QuickPanelViewModel viewModel)
     {
         _viewModel = viewModel;
+        _viewModel.SetVisible(false);
         DataContext = viewModel;
         InitializeComponent();
         viewModel.CloseRequested += (_, _) => HideAnimated();
@@ -46,6 +47,7 @@ public partial class QuickPanel : Wpf.Ui.Controls.FluentWindow
             HideAnimated();
             return;
         }
+        _viewModel.SetVisible(true);
         _viewModel.Refresh();
         Opacity = 0;
         Show();
@@ -81,6 +83,7 @@ public partial class QuickPanel : Wpf.Ui.Controls.FluentWindow
         fade.Completed += (_, _) =>
         {
             Hide();
+            _viewModel.SetVisible(false);
             BeginAnimation(OpacityProperty, null);
         };
         BeginAnimation(OpacityProperty, fade);

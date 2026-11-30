@@ -114,18 +114,21 @@
         <Grid Margin="0,4,32,0">
           <Border Style="{StaticResource Picture}" Visibility="{Binding IsWelcome, Converter={StaticResource BoolToVisibility}}">
             <Border.Background>
-              <ImageBrush ImageSource="pack://application:,,,/Assets/Onboarding/welcome.jpg" Stretch="UniformToFill" />
+              <ImageBrush Stretch="UniformToFill">
+                <ImageBrush.ImageSource>
+                  <BitmapImage CacheOption="OnLoad" DecodePixelWidth="860" UriSource="pack://application:,,,/Assets/Onboarding/welcome.jpg" />
+                </ImageBrush.ImageSource>
+              </ImageBrush>
             </Border.Background>
           </Border>
 
           <!-- Left-click and right-click take turns. -->
           <Border Style="{StaticResource Picture}" Visibility="{Binding IsTray, Converter={StaticResource BoolToVisibility}}">
             <Grid>
-              <Image Source="pack://application:,,,/Assets/Onboarding/tray-left.jpg" Stretch="UniformToFill" />
+              <Image x:Name="LeftClickPicture" Stretch="UniformToFill" />
               <Image
                 x:Name="RightClickPicture"
                 Opacity="0"
-                Source="pack://application:,,,/Assets/Onboarding/tray-right.jpg"
                 Stretch="UniformToFill" />
               <Border HorizontalAlignment="Left" Style="{StaticResource PictureChip}">
                 <TextBlock x:Name="ClickChip" Style="{StaticResource ChipText}" Text="{l:Tr Onboarding_LeftClick}" />
@@ -227,7 +230,7 @@
 
           <Border Style="{StaticResource Picture}" Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
             <Border.Background>
-              <ImageBrush ImageSource="pack://application:,,,/Assets/Onboarding/power.jpg" Stretch="UniformToFill" />
+              <ImageBrush x:Name="PowerPictureBrush" Stretch="UniformToFill" />
             </Border.Background>
           </Border>
         </Grid>

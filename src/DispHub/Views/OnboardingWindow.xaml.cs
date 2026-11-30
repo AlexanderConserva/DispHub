@@ -20,6 +20,7 @@ namespace DispHub.Views;
 public partial class OnboardingWindow : Wpf.Ui.Controls.FluentWindow
 {
     private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(320);
+    private const int PictureDecodeWidth = 860;
     private readonly OnboardingViewModel _viewModel;
     private readonly DispatcherTimer _clicks = new() { Interval = TimeSpan.FromSeconds(2.6) };
     private bool _rightClick;
@@ -38,6 +39,7 @@ public partial class OnboardingWindow : Wpf.Ui.Controls.FluentWindow
         Closed += (_, _) =>
         {
             _clicks.Stop();
+            Snapshot.Source = null;
             viewModel.Complete(tour: false);
         };
     }
@@ -74,7 +76,11 @@ public partial class OnboardingWindow : Wpf.Ui.Controls.FluentWindow
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var leave = new DoubleAnimation(0, -40 * direction, Slide) { EasingFunction = ease };
         var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(180));
-        fadeOut.Completed += (_, _) => Snapshot.Visibility = Visibility.Collapsed;
+        fadeOut.Completed += (_, _) =>
+        {
+            Snapshot.Visibility = Visibility.Collapsed;
+            Snapshot.Source = null;
+        };
         Snapshot.RenderTransform.BeginAnimation(TranslateTransform.XProperty, leave);
         Snapshot.BeginAnimation(OpacityProperty, fadeOut);
         Step.RenderTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(40 * direction, 0, Slide) { EasingFunction = ease });
@@ -86,6 +92,8 @@ public partial class OnboardingWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (_viewModel.IsTray)
         {
+            LeftClickPicture.Source ??= LoadPicture("tray-left.jpg");
+            RightClickPicture.Source ??= LoadPicture("tray-right.jpg");
             ShowClick(false);
             if (Animate)
                 _clicks.Start();
@@ -93,7 +101,21 @@ public partial class OnboardingWindow : Wpf.Ui.Controls.FluentWindow
         else
         {
             _clicks.Stop();
+            if (_viewModel.IsReady)
+                PowerPictureBrush.ImageSource ??= LoadPicture("power.jpg");
         }
+    }
+
+    private static BitmapImage LoadPicture(string name)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.UriSource = new Uri($"pack://application:,,,/Assets/Onboarding/{name}");
+        image.DecodePixelWidth = PictureDecodeWidth;
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        return image;
     }
 
     /// <summary>Shows what a left or a right click does, and lights up its row.</summary>

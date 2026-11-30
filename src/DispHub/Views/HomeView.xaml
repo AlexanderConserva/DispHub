@@ -58,8 +58,10 @@
             Width="196"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
-            RenderOptions.BitmapScalingMode="HighQuality"
-            Source="pack://application:,,,/Assets/wordmark.png">
+            RenderOptions.BitmapScalingMode="HighQuality">
+            <Image.Source>
+              <BitmapImage CacheOption="OnLoad" DecodePixelWidth="392" UriSource="pack://application:,,,/Assets/wordmark.png" />
+            </Image.Source>
             <Image.RenderTransform>
               <TranslateTransform X="1" Y="3.5" />
             </Image.RenderTransform>

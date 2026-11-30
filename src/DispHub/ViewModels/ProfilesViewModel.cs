@@ -24,6 +24,11 @@ public sealed partial class ProfilesViewModel : PageViewModel
     private readonly IUpgradeService _upgrade;
     private bool _externalReset;
     private bool _mirroringSelection;
+    private bool _isShown;
+    private bool _rebuildDirty;
+    private bool _refreshDirty;
+    private bool _warningsDirty;
+    private bool _hardwareDirty;
 
     public ProfilesViewModel(AppController app, IUpgradeService upgrade)
         : base(Loc.Get("Nav_Profiles"), Wpf.Ui.Controls.SymbolRegular.Color24)
@@ -31,23 +36,101 @@ public sealed partial class ProfilesViewModel : PageViewModel
         _app = app;
         _upgrade = upgrade;
         Editor = new ProfileEditorViewModel(app, upgrade);
-        _app.ConfigChanged += (_, _) => Rebuild();
-        _app.StateChanged += (_, _) => Refresh();
-        _app.PowerChanged += (_, _) => Refresh();
+        _app.ConfigChanged += (_, _) =>
+        {
+            if (_isShown)
+                Rebuild();
+            else
+                _rebuildDirty = true;
+        };
+        _app.StateChanged += (_, _) =>
+        {
+            if (_isShown)
+                Refresh();
+            else
+                _refreshDirty = true;
+        };
+        _app.PowerChanged += (_, _) =>
+        {
+            if (_isShown)
+                Refresh();
+            else
+                _refreshDirty = true;
+        };
         _app.ProfileEdited += (_, id) =>
         {
+            if (!_isShown)
+            {
+                _refreshDirty = true;
+                return;
+            }
             if (Profiles.FirstOrDefault(p => p.Id == id) is { } item && _app.FindProfile(id) is { } profile)
                 item.Update(profile, item.IsActive, _app.HotkeyFailure(id), item.IsLocked);
         };
-        _app.MonitorsChanged += (_, _) => RefreshWarnings();
-        _app.MonitorLevelsChanged += (_, _) => Editor.RefreshHardware();
-        _app.ModeAbilitiesChanged += (_, _) => Editor.RefreshHardware();
+        _app.MonitorsChanged += (_, _) =>
+        {
+            if (_isShown)
+                RefreshWarnings();
+            else
+                _warningsDirty = true;
+        };
+        _app.MonitorLevelsChanged += (_, _) =>
+        {
+            if (_isShown)
+                Editor.RefreshHardware();
+            else
+                _hardwareDirty = true;
+        };
+        _app.ModeAbilitiesChanged += (_, _) =>
+        {
+            if (_isShown)
+                Editor.RefreshHardware();
+            else
+                _hardwareDirty = true;
+        };
         _app.ExternalResetDetected += (_, _) =>
         {
             _externalReset = true;
-            RefreshWarnings();
+            if (_isShown)
+                RefreshWarnings();
+            else
+                _warningsDirty = true;
         };
         Rebuild();
+    }
+
+    public override void OnShown()
+    {
+        _isShown = true;
+        FlushPending();
+    }
+
+    public override void OnHidden() => _isShown = false;
+
+    private void FlushPending()
+    {
+        if (_rebuildDirty)
+        {
+            _rebuildDirty = _refreshDirty = _warningsDirty = _hardwareDirty = false;
+            Rebuild();
+            return;
+        }
+        if (_refreshDirty)
+        {
+            _refreshDirty = _warningsDirty = _hardwareDirty = false;
+            Refresh();
+            return;
+        }
+        if (_warningsDirty)
+        {
+            _warningsDirty = false;
+            RefreshWarnings();
+        }
+        if (_hardwareDirty)
+        {
+            _hardwareDirty = false;
+            Editor.RefreshHardware();
+        }
     }
 
     public ObservableCollection<ProfileItemViewModel> Profiles { get; } = [];
@@ -203,7 +286,11 @@ public sealed partial class ProfilesViewModel : PageViewModel
             _app.MoveProfile(SelectedProfile.Id, 1);
     }
 
-    private void Select(Guid id) => SelectedProfile = Profiles.FirstOrDefault(p => p.Id == id);
+    private void Select(Guid id)
+    {
+        FlushPending();
+        SelectedProfile = Profiles.FirstOrDefault(p => p.Id == id);
+    }
 
     private void Rebuild()
     {

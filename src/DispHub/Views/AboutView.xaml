@@ -17,8 +17,11 @@
         Width="64"
         Height="64"
         Margin="0,0,18,0"
-        RenderOptions.BitmapScalingMode="HighQuality"
-        Source="pack://application:,,,/Assets/DispHub.png" />
+        RenderOptions.BitmapScalingMode="HighQuality">
+        <Image.Source>
+          <BitmapImage CacheOption="OnLoad" DecodePixelWidth="128" UriSource="pack://application:,,,/Assets/DispHub.png" />
+        </Image.Source>
+      </Image>
       <StackPanel VerticalAlignment="Center">
         <TextBlock Style="{StaticResource PageTitle}" Text="DispHub" />
         <TextBlock Style="{StaticResource Hint}">
