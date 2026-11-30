@@ -499,6 +499,53 @@ public sealed class AppControllerTests : IDisposable
         Assert.Equal("Competitive", saved.Profiles[1].Name);
     }
 
+    [Fact]
+    public void MoveProfile_FreeTier_CannotSwapLockedProfileIntoFreeSlots()
+    {
+        var locked = new Profile { Name = "Extra", Color = new ColorSettings(Brightness: 25), Hotkey = "Ctrl+Alt+4" };
+        _app.Config.Profiles.Add(locked);
+
+        // Moving index 3 into index 2 or index 2 into index 3 must be refused.
+        _app.MoveProfile(locked.Id, -1);
+        Assert.Equal(3, _app.Config.Profiles.FindIndex(p => p.Id == locked.Id));
+        _app.MoveProfile(Night.Id, 1);
+        Assert.Equal(3, _app.Config.Profiles.FindIndex(p => p.Id == locked.Id));
+
+        // Reordering within the unlocked slots still works.
+        Guid firstId = Standard.Id;
+        _app.MoveProfile(firstId, 1);
+        Assert.Equal(1, _app.Config.Profiles.FindIndex(p => p.Id == firstId));
+    }
+
+    [Fact]
+    public void LockedProfile_FreeTier_CannotBeEditedRenamedOrGivenHotkey()
+    {
+        var lockedColor = new ColorSettings(Brightness: 15);
+        var locked = new Profile { Name = "Locked", Color = lockedColor };
+        _app.Config.Profiles.Add(locked);
+
+        Assert.True(HotkeyGesture.TryParse("Ctrl+Alt+9", out HotkeyGesture gesture));
+        _app.UpdateProfileColor(locked.Id, new ColorSettings(Brightness: -20));
+        _app.RenameProfile(locked.Id, "Unlocked");
+        _app.SetProfileHotkey(locked.Id, gesture);
+
+        Assert.Equal(lockedColor, locked.Color);
+        Assert.Equal("Locked", locked.Name);
+        Assert.Null(locked.Hotkey);
+    }
+
+    [Fact]
+    public void SanitizeArguments_ProtocolMode_DropsInjectedCliSwitches()
+    {
+        string[] injected = ["--protocol", "disphub://preset?name=Vivid", "--diagnose", "--exit", "--fresh"];
+
+        string[] sanitized = DispHub.App.SanitizeArguments(injected);
+
+        Assert.Equal(["disphub://preset?name=Vivid"], sanitized);
+        Assert.Empty(DispHub.App.SanitizeArguments(["--protocol", "--diagnose"]));
+        Assert.Equal(["--startup"], DispHub.App.SanitizeArguments(["--startup"]));
+    }
+
     internal sealed class FakeColors : IColorApplier
     {
         public MonitorTargets? Last { get; private set; }

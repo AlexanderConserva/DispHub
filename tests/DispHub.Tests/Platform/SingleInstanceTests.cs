@@ -50,4 +50,23 @@ public sealed class SingleInstanceTests
         Assert.True(only.TakeOver(TimeSpan.Zero));
         Assert.True(only.IsFirstInstance);
     }
+
+    [Fact]
+    public void FramedArgs_PreserveEmbeddedNewlinesWithoutSplitting()
+    {
+        string[] original = ["--protocol", "disphub://preset?name=a\n--exit"];
+
+        byte[] payload = SingleInstance.EncodeArgs(original);
+
+        Assert.True(SingleInstance.TryDecodeArgs(payload, out string[] decoded));
+        Assert.Equal(original, decoded);
+    }
+
+    [Fact]
+    public void TryDecodeArgs_RejectsTruncatedFrame()
+    {
+        byte[] truncated = [.. "DHI\x01"u8, 0x05, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00];
+
+        Assert.False(SingleInstance.TryDecodeArgs(truncated, out _));
+    }
 }

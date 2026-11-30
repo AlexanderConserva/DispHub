@@ -249,6 +249,48 @@ public sealed class ConfigNormalizerTests
             return (Math.Max(r, Math.Max(g, b)) + Math.Min(r, Math.Min(g, b))) / 510.0;
         }
     }
+
+    [Theory]
+    [InlineData(@"C:\Games\cs2.exe", true)]
+    [InlineData(@"D:/Apps/tool.exe", true)]
+    [InlineData(@"\\server\share\evil.exe", false)]
+    [InlineData(@"//server/share/evil.exe", false)]
+    [InlineData(@"\\?\UNC\server\share\evil.exe", false)]
+    [InlineData(@"\\.\pipe\something", false)]
+    [InlineData(@"cs2.exe", false)]
+    [InlineData(@"C:relative.exe", false)]
+    [InlineData("C:\\Games\\a\0b.exe", false)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    public void IsLocalDrivePath_AllowsOnlyLocalDrivePaths(string? path, bool expected) =>
+        Assert.Equal(expected, ConfigNormalizer.IsLocalDrivePath(path));
+
+    [Fact]
+    public void Normalize_NonLocalAppRulePathsAndBidiNames_AreSanitized()
+    {
+        var profile = new Profile { Name = "Game\u202EMode\u0007" };
+        var config = new AppConfig
+        {
+            Profiles = [profile],
+            AppRules =
+            [
+                new AppRule
+                {
+                    Executable = @"\\?\UNC\192.0.2.1\share\game.exe",
+                    Path = @"\\192.0.2.1\share\game.exe",
+                    ProfileId = profile.Id,
+                },
+            ],
+        };
+
+        IReadOnlyList<string> fixes = ConfigNormalizer.Normalize(config);
+
+        Assert.Equal("GameMode", profile.Name);
+        Assert.Single(config.AppRules);
+        Assert.Null(config.AppRules[0].Path);
+        Assert.Equal("game.exe", config.AppRules[0].Executable);
+        Assert.NotEmpty(fixes);
+    }
 }
 
 internal sealed class TempDirectory : IDisposable

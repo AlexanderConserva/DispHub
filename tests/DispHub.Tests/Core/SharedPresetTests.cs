@@ -96,4 +96,25 @@ public sealed class SharedPresetTests
     [InlineData("ftp://getdisphub.com/p/?name=x")]
     [InlineData("disphub://settings?name=x")]
     public void TryParse_RejectsOtherLinks(string? text) => Assert.False(SharedPreset.TryParse(text, out _));
+
+    [Fact]
+    public void TryParse_OversizedLink_IsRejected() =>
+        Assert.False(SharedPreset.TryParse("disphub://preset?name=" + new string('a', 2100), out _));
+
+    [Fact]
+    public void TryParse_DuplicateParameters_FirstValueWins()
+    {
+        Assert.True(SharedPreset.TryParse("disphub://preset?name=First&name=Second&b=10&b=-20", out SharedPreset? preset));
+
+        Assert.Equal("First", preset.Name);
+        Assert.Equal(10, preset.Color.Brightness);
+    }
+
+    [Fact]
+    public void TryParse_StripsBidiFormatCharacters()
+    {
+        Assert.True(SharedPreset.TryParse("disphub://preset?name=Safe%E2%80%AEProfile", out SharedPreset? preset));
+
+        Assert.Equal("SafeProfile", preset.Name);
+    }
 }

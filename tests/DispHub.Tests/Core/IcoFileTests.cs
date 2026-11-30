@@ -43,4 +43,20 @@ public sealed class IcoFileTests
         Assert.Empty(IcoFile.ReadFrames([1, 2, 3]));
         Assert.Empty(IcoFile.ReadFrames(new byte[64]));
     }
+
+    [Fact]
+    public void ReadFrames_RejectsNonZeroReservedAndInflatedCount()
+    {
+        byte[] nonZeroReserved = new byte[32];
+        nonZeroReserved[0] = 1; // idReserved != 0
+        nonZeroReserved[2] = 1; // idType = 1
+        nonZeroReserved[4] = 1; // idCount = 1
+        Assert.Empty(IcoFile.ReadFrames(nonZeroReserved));
+
+        byte[] inflatedCount = new byte[32];
+        inflatedCount[2] = 1; // idType = 1
+        inflatedCount[4] = 0xFF; // idCount = 65535
+        inflatedCount[5] = 0xFF;
+        Assert.Empty(IcoFile.ReadFrames(inflatedCount));
+    }
 }
