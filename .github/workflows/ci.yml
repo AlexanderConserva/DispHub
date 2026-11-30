@@ -21,8 +21,11 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet restore DispHub.slnx
-      - run: dotnet format DispHub.slnx --verify-no-changes --no-restore
       - run: dotnet build DispHub.slnx -c Release --no-restore
+      # After the build, in its configuration: the app's XAML needs the other projects built to load.
+      - run: dotnet format DispHub.slnx --verify-no-changes --no-restore
+        env:
+          Configuration: Release
       - run: dotnet test --project tests/DispHub.Tests/DispHub.Tests.csproj -c Release --no-build
       # Again with Turkish formats, which catch code that only works by English rules: Turkish writes decimal
       # commas and pairs I with ı rather than i.
