@@ -80,6 +80,15 @@ public sealed partial class ProfilesViewModel : PageViewModel
     {
         if (value is null || _mirroringSelection)
             return;
+        if (value.IsLocked)
+        {
+            ShowProfileUpgrade();
+            ProfileItemViewModel? fallback = Profiles.FirstOrDefault(p => !p.IsLocked && p.Id == _app.Current?.ProfileId)
+                ?? Profiles.FirstOrDefault(p => !p.IsLocked);
+            if (fallback is not null)
+                SetSelectedSilently(fallback);
+            return;
+        }
         Editor.Load(_app.FindProfile(value.Id));
         if (_app.Current?.ProfileId != value.Id || _app.Config.IsPaused)
             _app.ActivateProfile(value.Id, ChangeSource.Editor);
@@ -220,10 +229,12 @@ public sealed partial class ProfilesViewModel : PageViewModel
         AddTile.Update(locked: !CanAddProfile && !_app.Features.HasPro, full: !CanAddProfile && _app.Features.HasPro);
         Tiles.Add(AddTile);
         Refresh();
-        if (selected is { } id && Profiles.FirstOrDefault(p => p.Id == id) is { } item)
+        if (selected is { } id && Profiles.FirstOrDefault(p => p.Id == id && !p.IsLocked) is { } item)
             SetSelectedSilently(item);
-        else if (Profiles.FirstOrDefault(p => p.IsActive) is { } active)
+        else if (Profiles.FirstOrDefault(p => p.IsActive && !p.IsLocked) is { } active)
             SetSelectedSilently(active);
+        else if (Profiles.FirstOrDefault(p => !p.IsLocked) is { } unlocked)
+            SetSelectedSilently(unlocked);
     }
 
     private void Refresh()
@@ -235,16 +246,21 @@ public sealed partial class ProfilesViewModel : PageViewModel
         {
             if (_app.FindProfile(item.Id) is { } profile)
             {
-                item.Update(profile, isActive: !_app.Config.IsPaused && current?.ProfileId == profile.Id, _app.HotkeyFailure(profile.Id),
-                    isLocked: !_app.CanUseProfile(profile.Id));
+                bool isLocked = !_app.CanUseProfile(profile.Id);
+                item.Update(profile, isActive: !isLocked && !_app.Config.IsPaused && current?.ProfileId == profile.Id, _app.HotkeyFailure(profile.Id),
+                    isLocked: isLocked);
             }
         }
 
         // The editor follows what's on screen, e.g. after a hotkey switch.
         if (current?.ProfileId is { } activeId && SelectedProfile?.Id != activeId &&
-            Profiles.FirstOrDefault(p => p.Id == activeId) is { } activeItem)
+            Profiles.FirstOrDefault(p => p.Id == activeId && !p.IsLocked) is { } activeItem)
         {
             SetSelectedSilently(activeItem);
+        }
+        else if (SelectedProfile is { IsLocked: true } && Profiles.FirstOrDefault(p => !p.IsLocked) is { } unlocked)
+        {
+            SetSelectedSilently(unlocked);
         }
         else if (SelectedProfile is not null)
         {
