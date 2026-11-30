@@ -47,6 +47,8 @@ and starts with empty settings in `%TEMP%\DispHub-fresh`, without touching autos
 
 - Never say something works without building and running the tests. For UI changes, also launch the app and look.
 - Tests must use temp directories (`TempDirectory`); nothing may touch the real `%LocalAppData%\DispHub`.
+- Tests see DispHub in English but keep the machine's formats; CI runs them again with Turkish formats, so compare
+  UI text by `Loc.Culture` and format numbers with an explicit culture.
 - Never send a gamma ramp that `RampLimits` rejects; Windows fails or silently ignores it. Always journal the
   original colours before the first change and restore them on exit.
 - Keep Core free of Windows APIs so its logic stays unit-testable.
@@ -56,8 +58,9 @@ and starts with empty settings in `%TEMP%\DispHub-fresh`, without touching autos
 
 ## Commits and pull requests
 
-- Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `build:`, `ci:`, `chore:`.
+- Conventional Commits: `feat:`, `fix:`, `perf:`, `refactor:`, `test:`, `docs:`, `build:`, `ci:`, `chore:`.
   Subject in the imperative, at most 72 characters.
 - PR description: one to three sentences on what changed and why, then a `Testing:` line. No headings,
   no emoji, no file-by-file lists, no "this PR" filler. Screenshots for visible UI changes.
-- One topic per PR. Squash-merge into `main`.
+- One topic per PR; an audit becomes one PR per fix. Squash-merge into `main`: the PR title becomes the commit
+  subject and `.github/workflows/title.yml` checks it.
