@@ -1,0 +1,34 @@
+name: Title
+
+# Checks that a pull request's title follows Conventional Commits, because squash-merging makes it the commit
+# message on main. pull_request_target so it answers forks at once; it only reads the title and never checks out
+# or runs the pull request's code. Bots and Weblate write their own titles.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    if: github.event.pull_request.user.type != 'Bot' && github.event.pull_request.user.login != 'weblate'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat, fix, perf, refactor, test, docs, build, ci, chore'
+          pattern='^(feat|fix|perf|refactor|test|docs|build|ci|chore)(\([a-z0-9-]+\))?!?: [^ ]'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::Start the title with a type and a colon, like 'fix: keep hotkeys after renaming a profile'. Types: $types."
+            exit 1
+          fi
+          if (( ${#TITLE} > 72 )); then
+            echo "::error::Keep the title to 72 characters; it has ${#TITLE}."
+            exit 1
+          fi
+          if [[ "$TITLE" == *. ]]; then
+            echo "::error::Leave out the full stop at the end of the title."
+            exit 1
+          fi
