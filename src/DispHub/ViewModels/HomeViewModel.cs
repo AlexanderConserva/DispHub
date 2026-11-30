@@ -36,6 +36,7 @@ public sealed partial class HomeViewModel : PageViewModel
     private readonly IUpgradeService _upgrade;
     private readonly TimeProvider _time;
     private readonly System.Windows.Threading.DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
+    private bool _isShown;
 
     public HomeViewModel(AppController app, ILicenseService license, IUpgradeService upgrade, TimeProvider time)
         : base(Loc.Get("Nav_Home"), SymbolRegular.Home24)
@@ -44,12 +45,12 @@ public sealed partial class HomeViewModel : PageViewModel
         _license = license;
         _upgrade = upgrade;
         _time = time;
-        _app.StateChanged += (_, _) => Refresh();
-        _app.ConfigChanged += (_, _) => Refresh();
-        _app.PowerChanged += (_, _) => Refresh();
-        _app.ProfileEdited += (_, _) => Refresh();
-        _app.MonitorsChanged += (_, _) => Refresh();
-        _license.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(Refresh);
+        _app.StateChanged += (_, _) => RefreshOrDefer();
+        _app.ConfigChanged += (_, _) => RefreshOrDefer();
+        _app.PowerChanged += (_, _) => RefreshOrDefer();
+        _app.ProfileEdited += (_, _) => RefreshOrDefer();
+        _app.MonitorsChanged += (_, _) => RefreshOrDefer();
+        _license.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(RefreshOrDefer);
         _clock.Tick += (_, _) => TodayNow = MinutesSinceMidnight();
         Refresh();
     }
@@ -100,11 +101,22 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override void OnShown()
     {
+        _isShown = true;
         Refresh();
         _clock.Start();
     }
 
-    public override void OnHidden() => _clock.Stop();
+    public override void OnHidden()
+    {
+        _isShown = false;
+        _clock.Stop();
+    }
+
+    private void RefreshOrDefer()
+    {
+        if (_isShown)
+            Refresh();
+    }
 
     [RelayCommand]
     private void Open(HomeFeature feature) => NavigateRequested?.Invoke(this, feature.Page);

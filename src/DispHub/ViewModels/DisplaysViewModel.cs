@@ -19,18 +19,21 @@ public sealed partial class DisplaysViewModel : PageViewModel
 {
     private readonly AppController _app;
     private readonly IUpgradeService _upgrade;
+    private bool _isShown;
 
     public DisplaysViewModel(AppController app, IUpgradeService upgrade)
         : base(Loc.Get("Nav_Displays"), Wpf.Ui.Controls.SymbolRegular.Desktop24)
     {
         _app = app;
         _upgrade = upgrade;
-        _app.MonitorsChanged += (_, _) => Load();
-        _app.ModeAbilitiesChanged += (_, _) => Load();
-        _app.StateChanged += (_, _) => Load();
-        _app.PowerChanged += (_, _) => Load();
+        _app.MonitorsChanged += (_, _) => LoadIfShown();
+        _app.ModeAbilitiesChanged += (_, _) => LoadIfShown();
+        _app.StateChanged += (_, _) => LoadIfShown();
+        _app.PowerChanged += (_, _) => LoadIfShown();
         _app.MonitorLevelsChanged += (_, _) =>
         {
+            if (!_isShown)
+                return;
             foreach (DisplayItem item in Displays)
                 item.UpdateLevel();
         };
@@ -41,9 +44,18 @@ public sealed partial class DisplaysViewModel : PageViewModel
 
     public override void OnShown()
     {
+        _isShown = true;
         Load();
         // A monitor's own buttons may have changed its brightness; the sliders follow once it has been read.
         _app.RereadMonitorLevels();
+    }
+
+    public override void OnHidden() => _isShown = false;
+
+    private void LoadIfShown()
+    {
+        if (_isShown)
+            Load();
     }
 
     private void Load()

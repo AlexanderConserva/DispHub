@@ -23,6 +23,8 @@ public sealed partial class AppsViewModel : PageViewModel
     private readonly AppController _app;
     private readonly IUpgradeService _upgrade;
     private bool _ownChange;
+    private bool _isShown;
+    private bool _dirty;
 
     public AppsViewModel(AppController app, IUpgradeService upgrade)
         : base(Loc.Get("Nav_Apps"), Wpf.Ui.Controls.SymbolRegular.AppsList24)
@@ -32,10 +34,23 @@ public sealed partial class AppsViewModel : PageViewModel
         _app.ConfigChanged += (_, _) =>
         {
             if (!_ownChange)
-                Load();
+            {
+                if (_isShown)
+                    Load();
+                else
+                    _dirty = true;
+            }
         };
-        _app.ForegroundChanged += (_, _) => RefreshForeground();
-        _app.StateChanged += (_, _) => RefreshForeground();
+        _app.ForegroundChanged += (_, _) =>
+        {
+            if (_isShown)
+                RefreshForeground();
+        };
+        _app.StateChanged += (_, _) =>
+        {
+            if (_isShown)
+                RefreshForeground();
+        };
         Load();
     }
 
@@ -61,7 +76,25 @@ public sealed partial class AppsViewModel : PageViewModel
 
     private List<RunningProgram> _running = [];
 
-    public override void OnShown() => RefreshForeground();
+    public override void OnShown()
+    {
+        _isShown = true;
+        if (_dirty)
+        {
+            _dirty = false;
+            Load();
+        }
+        else
+        {
+            RefreshForeground();
+        }
+    }
+
+    public override void OnHidden()
+    {
+        _isShown = false;
+        ClosePicker();
+    }
 
     partial void OnPickerQueryChanged(string value) => FilterRunning();
 
@@ -80,7 +113,12 @@ public sealed partial class AppsViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private void ClosePicker() => IsPicking = false;
+    private void ClosePicker()
+    {
+        IsPicking = false;
+        RunningApps.Clear();
+        _running = [];
+    }
 
     [RelayCommand]
     private void AddRunning(RunningAppItem? item)
@@ -139,12 +177,12 @@ public sealed partial class AppsViewModel : PageViewModel
         string executable = Path.GetFileName(path);
         if (_app.Config.AppRules.Exists(r => RuleEngine.Matches(r, path)))
         {
-            IsPicking = false;
+            ClosePicker();
             return;
         }
         Profile profile = _app.Config.Profiles.FirstOrDefault(p => p.Id != _app.Config.ActiveProfileId) ?? _app.Config.Profiles[0];
         _app.Config.AppRules.Add(new AppRule { Executable = executable, Path = path, ProfileId = profile.Id });
-        IsPicking = false;
+        ClosePicker();
         Save(reload: true);
     }
 

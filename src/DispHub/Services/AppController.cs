@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Collections.Frozen;
 using System.IO;
 using System.Windows.Threading;
 using DispHub.Core.Color;
@@ -193,7 +194,7 @@ public sealed class AppController : IDisposable
     public event EventHandler? MonitorLevelsChanged;
 
     /// <summary>External monitors whose own brightness can be set (DDC/CI), by monitor key, in percent.</summary>
-    public IReadOnlyDictionary<string, int> MonitorLevels => _brightness?.Levels ?? new Dictionary<string, int>();
+    public IReadOnlyDictionary<string, int> MonitorLevels => _brightness?.Levels ?? FrozenDictionary<string, int>.Empty;
 
     /// <summary>Sets a monitor's own brightness now, as its buttons would.</summary>
     public void SetMonitorLevel(string monitorKey, int percent) => _brightness?.SetLevel(monitorKey, percent);
@@ -205,7 +206,7 @@ public sealed class AppController : IDisposable
     public event EventHandler? ModeAbilitiesChanged;
 
     /// <summary>Displays with more than one refresh rate, or with HDR, by monitor key.</summary>
-    public IReadOnlyDictionary<string, ModeAbilities> ModeAbilities => _modes?.Abilities ?? new Dictionary<string, ModeAbilities>();
+    public IReadOnlyDictionary<string, ModeAbilities> ModeAbilities => _modes?.Abilities ?? FrozenDictionary<string, ModeAbilities>.Empty;
 
     /// <summary>A profile's colours changed in the editor.</summary>
     public event EventHandler<Guid>? ProfileEdited;

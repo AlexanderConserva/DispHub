@@ -73,10 +73,10 @@ public sealed partial class OnboardingViewModel : ObservableObject
     public bool HasShownHotkey => ShownKeys.Count > 0;
 
     /// <summary>The wildflowers in that profile's colours (made when the step first shows).</summary>
-    public ImageSource ShownPicture => field ??= ColorPreview.Photo("flowers", _shownColor);
+    public ImageSource? ShownPicture => IsHotkeys ? (field ??= ColorPreview.Photo("flowers", _shownColor)) : null;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFirst), nameof(IsLast), nameof(IsWelcome), nameof(IsTray), nameof(IsHotkeys), nameof(IsReady), nameof(StepText))]
+    [NotifyPropertyChangedFor(nameof(IsFirst), nameof(IsLast), nameof(IsWelcome), nameof(IsTray), nameof(IsHotkeys), nameof(IsReady), nameof(StepText), nameof(ShownPicture))]
     public partial int Step { get; set; }
 
     [ObservableProperty] public partial TrayClickAction TrayLeftClick { get; set; }
