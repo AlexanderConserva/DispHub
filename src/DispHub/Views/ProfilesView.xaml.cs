@@ -10,6 +10,16 @@ public partial class ProfilesView : UserControl
 {
     public ProfilesView() => InitializeComponent();
 
+    private void OnProfileMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is ItemsControl list &&
+            list.ContainerFromElement((DependencyObject)e.OriginalSource) is FrameworkElement { DataContext: ViewModels.ProfileItemViewModel { IsLocked: true } })
+        {
+            ((ViewModels.ProfilesViewModel)DataContext).ShowProfileUpgrade();
+            e.Handled = true;
+        }
+    }
+
     /// <summary>
     /// A click on a profile turns it on, even the one already selected: a list only reports new selections, so
     /// with DispHub off the highlighted profile wouldn't react.

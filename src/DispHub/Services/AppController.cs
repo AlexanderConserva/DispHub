@@ -306,7 +306,7 @@ public sealed class AppController : IDisposable
     /// <summary>Live edit from the profile editor. The edited profile becomes the one on screen.</summary>
     public void UpdateProfileColor(Guid profileId, ColorSettings color)
     {
-        if (FindProfile(profileId) is not { } profile)
+        if (!CanUseProfile(profileId) || FindProfile(profileId) is not { } profile)
             return;
         profile.Color = color.Clamp();
         ScheduleSave();
@@ -320,7 +320,7 @@ public sealed class AppController : IDisposable
     /// <summary>Live edit of one display's settings within a profile (Pro).</summary>
     public void UpdateProfileMonitorColor(Guid profileId, string monitorKey, ColorSettings color)
     {
-        if (!Features.PerMonitorProfiles || FindProfile(profileId) is not { } profile)
+        if (!Features.PerMonitorProfiles || !CanUseProfile(profileId) || FindProfile(profileId) is not { } profile)
             return;
         profile.MonitorOverrides[monitorKey] = color.Clamp();
         ScheduleSave();
@@ -334,7 +334,7 @@ public sealed class AppController : IDisposable
     /// <summary>The own brightness external monitors get while the profile is on (Pro); null leaves it alone.</summary>
     public void SetProfileMonitorBrightness(Guid profileId, int? percent)
     {
-        if (FindProfile(profileId) is not { } profile || (percent is not null && !Features.MonitorBrightnessInProfiles))
+        if (!CanUseProfile(profileId) || FindProfile(profileId) is not { } profile || (percent is not null && !Features.MonitorBrightnessInProfiles))
             return;
         profile.MonitorBrightness = percent is { } p ? Math.Clamp(p, 0, 100) : null;
         ScheduleSave();
@@ -349,7 +349,7 @@ public sealed class AppController : IDisposable
     public void SetProfileDisplayMode(Guid profileId, RefreshChoice refresh, bool? hdr)
     {
         bool changes = refresh != RefreshChoice.Unchanged || hdr is not null;
-        if (FindProfile(profileId) is not { } profile || (changes && !Features.DisplayModes))
+        if (!CanUseProfile(profileId) || FindProfile(profileId) is not { } profile || (changes && !Features.DisplayModes))
             return;
         profile.RefreshRate = refresh;
         profile.Hdr = hdr;
@@ -376,7 +376,7 @@ public sealed class AppController : IDisposable
     /// <summary>Makes a display use the profile's main settings again.</summary>
     public void ClearMonitorOverride(Guid profileId, string monitorKey)
     {
-        if (FindProfile(profileId) is not { } profile || !profile.MonitorOverrides.Remove(monitorKey))
+        if (!CanUseProfile(profileId) || FindProfile(profileId) is not { } profile || !profile.MonitorOverrides.Remove(monitorKey))
             return;
         ScheduleSave();
         Evaluate(ChangeSource.Editor);
@@ -384,10 +384,9 @@ public sealed class AppController : IDisposable
 
     public void RenameProfile(Guid profileId, string name)
     {
-        if (FindProfile(profileId) is not { } profile)
+        if (!CanUseProfile(profileId) || FindProfile(profileId) is not { } profile)
             return;
-        string trimmed = name.Trim();
-        profile.Name = trimmed.Length == 0 ? profile.Name : trimmed[..Math.Min(trimmed.Length, ConfigNormalizer.MaxNameLength)];
+        profile.Name = ConfigNormalizer.CleanName(name, profile.Name);
         ScheduleSave();
         ConfigChanged?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, ChangeSource.Editor);
@@ -443,15 +442,19 @@ public sealed class AppController : IDisposable
         int target = index + offset;
         if (index < 0 || target < 0 || target >= Config.Profiles.Count)
             return;
+        if (!Features.CanUseProfile(index) || !Features.CanUseProfile(target))
+            return;
         (Config.Profiles[index], Config.Profiles[target]) = (Config.Profiles[target], Config.Profiles[index]);
         ScheduleSave();
+        SyncHotkeys();
         ConfigChanged?.Invoke(this, EventArgs.Empty);
+        Evaluate(ChangeSource.Editor);
     }
 
     /// <summary>Sets a profile's hotkey. Returns an error message, or null on success.</summary>
     public string? SetProfileHotkey(Guid profileId, HotkeyGesture? gesture)
     {
-        if (FindProfile(profileId) is not { } profile)
+        if (!CanUseProfile(profileId) || FindProfile(profileId) is not { } profile)
             return null;
         profile.Hotkey = gesture?.ToString();
         return CommitHotkeyChange(ProfileActionPrefix + profileId);
@@ -534,11 +537,11 @@ public sealed class AppController : IDisposable
     /// </summary>
     private void LearnRulePath()
     {
-        if (ForegroundExecutable is not { } path || !Path.IsPathRooted(path))
+        if (ForegroundExecutable is not { } path || !ConfigNormalizer.IsLocalDrivePath(path))
             return;
         AppRule? rule = Config.AppRules.Find(r => RuleEngine.Matches(r, path));
         if (rule is null || string.Equals(rule.Path, path, StringComparison.OrdinalIgnoreCase) ||
-            (rule.Path is { } known && Path.IsPathRooted(known) && File.Exists(known)))
+            (rule.Path is { } known && ConfigNormalizer.IsLocalDrivePath(known) && File.Exists(known)))
         {
             return;
         }

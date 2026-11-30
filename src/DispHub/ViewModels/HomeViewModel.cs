@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -11,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DispHub.Controls;
 using DispHub.Core.Color;
+using DispHub.Core.Config;
 using DispHub.Core.Licensing;
 using DispHub.Core.Model;
 using DispHub.Core.Rules;
@@ -128,7 +128,7 @@ public sealed partial class HomeViewModel : PageViewModel
     private Task Rate() => _upgrade.RateAsync();
 
     [RelayCommand]
-    private static void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    private static void OpenUrl(string url) => AboutViewModel.OpenExternalUrl(url);
 
     private void Refresh()
     {
@@ -182,7 +182,7 @@ public sealed partial class HomeViewModel : PageViewModel
                 Loc.Format("Home_ReasonScheduleUntil", DayTimeline.TimeLabel(until.TimeOfDay.TotalMinutes)),
             TargetReason.Schedule => Loc.Get("Home_ReasonSchedule"),
             TargetReason.AppRule when _app.ForegroundExecutable is { } program =>
-                Loc.Format("Home_ReasonApp", Path.IsPathRooted(program) ? ProgramInfo.DisplayName(program) : Path.GetFileNameWithoutExtension(program)),
+                Loc.Format("Home_ReasonApp", ConfigNormalizer.IsLocalDrivePath(program) ? ProgramInfo.DisplayName(program) : Path.GetFileNameWithoutExtension(program)),
             TargetReason.AppRule => Loc.Get("Home_ReasonAppUnknown"),
             // Chosen during the schedule: it lasts until the schedule's next change.
             TargetReason.Manual when NextScheduleChange(config) is { } next => Loc.Format("Home_ReasonManualUntil", DayTimeline.TimeLabel(next.TimeOfDay.TotalMinutes)),
