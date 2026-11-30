@@ -53,7 +53,8 @@ public static class SettingsSearch
         string[] words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (words.Length == 0)
             return [];
-        CompareInfo compare = CultureInfo.CurrentCulture.CompareInfo;
+        // By the rules of the language the text is in, which can differ from the regional format Windows uses.
+        CompareInfo compare = Loc.Culture.CompareInfo;
         const CompareOptions Loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
         bool Has(string? text, string word) => text is not null && compare.IndexOf(text, word, Loose) >= 0;
 

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using DispHub.Services;
 using DispHub.ViewModels;
 using Wpf.Ui.Controls;
@@ -39,6 +40,22 @@ public sealed class SettingsSearchTests
     public void Find_IgnoresCaseAndAccents()
     {
         Assert.Equal(["Hotkeys"], Titles("HÖTKEY"));
+    }
+
+    [Fact]
+    public void Find_UsesTheTextsLanguage_NotTheRegionalFormat()
+    {
+        // Turkish pairs I with ı, not i, so English text searched by Turkish rules would miss "WINDOWS".
+        CultureInfo format = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            Assert.Equal(["Start with Windows"], Titles("WINDOWS"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = format;
+        }
     }
 
     [Fact]
