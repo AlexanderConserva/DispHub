@@ -107,6 +107,7 @@ public sealed class StoreLicenseService(ILogger<StoreLicenseService> logger) : I
 
     private StoreContext? _context;
     private volatile bool _isPro;
+    private int _retrying;
 
     public bool IsPro => _isPro;
     public bool CanPurchase => true;
@@ -118,7 +119,11 @@ public sealed class StoreLicenseService(ILogger<StoreLicenseService> logger) : I
         try
         {
             _context = StoreContext.GetDefault();
-            _context.OfflineLicensesChanged += async (_, _) => await RefreshAsync();
+            _context.OfflineLicensesChanged += async (_, _) =>
+            {
+                if (!await RefreshAsync())
+                    StartRetryRefresh();
+            };
         }
         catch (Exception ex)
         {
@@ -126,20 +131,33 @@ public sealed class StoreLicenseService(ILogger<StoreLicenseService> logger) : I
             return;
         }
         if (!await RefreshAsync())
+            StartRetryRefresh();
+    }
+
+    private void StartRetryRefresh()
+    {
+        if (Interlocked.CompareExchange(ref _retrying, 1, 0) == 0)
             _ = RetryRefreshAsync();
     }
 
     // The Store's licence service can be busy right after sign-in; a Pro buyer mustn't be treated as free all day.
     private async Task RetryRefreshAsync()
     {
-        TimeSpan delay = TimeSpan.FromSeconds(30);
-        do
+        try
         {
-            await Task.Delay(delay);
-            if (delay < TimeSpan.FromMinutes(15))
-                delay *= 2;
+            TimeSpan delay = TimeSpan.FromSeconds(30);
+            do
+            {
+                await Task.Delay(delay);
+                if (delay < TimeSpan.FromMinutes(15))
+                    delay *= 2;
+            }
+            while (!await RefreshAsync());
         }
-        while (!await RefreshAsync());
+        finally
+        {
+            Interlocked.Exchange(ref _retrying, 0);
+        }
     }
 
     public async Task<PurchaseResult> PurchaseProAsync(nint windowHandle)

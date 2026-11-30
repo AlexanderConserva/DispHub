@@ -59,9 +59,15 @@ public sealed class Autostart : IAutostart
         {
             using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey);
             if (enabled)
-                key.SetValue(ValueName, $"\"{Environment.ProcessPath}\" {StartupArgument}");
+            {
+                if (Environment.ProcessPath is not { } exe)
+                    return AutostartState.Disabled;
+                key.SetValue(ValueName, $"\"{exe}\" {StartupArgument}");
+            }
             else
+            {
                 key.DeleteValue(ValueName, throwOnMissingValue: false);
+            }
             return await GetStateAsync();
         }
 

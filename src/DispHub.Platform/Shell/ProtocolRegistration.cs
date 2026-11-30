@@ -11,17 +11,20 @@ namespace DispHub.Platform.Shell;
 /// </summary>
 public static class ProtocolRegistration
 {
+    public const string ProtocolArgument = "--protocol";
+
     public static void EnsureRegistered(string scheme)
     {
         if (PackageInfo.IsPackaged || Environment.ProcessPath is not { } exe)
             return;
 
-        string command = $"\"{exe}\" \"%1\"";
+        string command = $"\"{exe}\" {ProtocolArgument} \"%1\"";
         using RegistryKey key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{scheme}");
         using RegistryKey commandKey = key.CreateSubKey(@"shell\open\command");
         // Never take over a handler that still works, such as the Store install.
         if (commandKey.GetValue(null) is string existing &&
-            (string.Equals(existing, command, StringComparison.OrdinalIgnoreCase) || File.Exists(ExecutableOf(existing))))
+            (string.Equals(existing, command, StringComparison.OrdinalIgnoreCase) ||
+             (!string.Equals(ExecutableOf(existing), exe, StringComparison.OrdinalIgnoreCase) && File.Exists(ExecutableOf(existing)))))
         {
             return;
         }

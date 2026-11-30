@@ -4,6 +4,8 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security;
+using DispHub.Core.Config;
 using Microsoft.Win32;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -30,7 +32,7 @@ public static class ProgramInfo
     {
         try
         {
-            if (File.Exists(path))
+            if (ConfigNormalizer.IsLocalDrivePath(path) && File.Exists(path))
             {
                 FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
                 string? name = !string.IsNullOrWhiteSpace(info.FileDescription) ? info.FileDescription : info.ProductName;
@@ -45,7 +47,8 @@ public static class ProgramInfo
     }
 
     /// <summary>The program's icon at <paramref name="size"/> pixels, or 0. The caller destroys it with DestroyIcon.</summary>
-    public static nint ExtractIcon(string path, int size) => ExtractIcon(path, 0, size);
+    public static nint ExtractIcon(string path, int size) =>
+        ConfigNormalizer.IsLocalDrivePath(path) ? ExtractIcon(path, 0, size) : 0;
 
     /// <summary>Windows' own icon for a program, as Explorer shows for one without an icon of its own.</summary>
     public static unsafe nint GenericIcon(int size)
@@ -83,9 +86,15 @@ public static class ProgramInfo
 
         foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
         {
-            using RegistryKey? key = root.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}");
-            if (Existing(key?.GetValue(null) as string) is { } path)
-                return path;
+            try
+            {
+                using RegistryKey? key = root.OpenSubKey($@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}");
+                if (Existing(key?.GetValue(null) as string) is { } path)
+                    return path;
+            }
+            catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
+            {
+            }
         }
         return Installed.Value.GetValueOrDefault(name);
     }
@@ -98,17 +107,29 @@ public static class ProgramInfo
             [(RegistryHive.CurrentUser, RegistryView.Default), (RegistryHive.LocalMachine, RegistryView.Registry64), (RegistryHive.LocalMachine, RegistryView.Registry32)];
         foreach ((RegistryHive hive, RegistryView view) in places)
         {
-            using RegistryKey root = RegistryKey.OpenBaseKey(hive, view);
-            using RegistryKey? apps = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
-            if (apps is null)
-                continue;
-            foreach (string app in apps.GetSubKeyNames())
+            try
             {
-                using RegistryKey? entry = apps.OpenSubKey(app);
-                // C:\Program Files\VideoLAN\VLC\vlc.exe, sometimes with ",0" after it
-                string? icon = (entry?.GetValue("DisplayIcon") as string)?.Split(',')[0];
-                if (Existing(icon) is { } path && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                    found.TryAdd(System.IO.Path.GetFileName(path), path);
+                using RegistryKey root = RegistryKey.OpenBaseKey(hive, view);
+                using RegistryKey? apps = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (apps is null)
+                    continue;
+                foreach (string app in apps.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using RegistryKey? entry = apps.OpenSubKey(app);
+                        // C:\Program Files\VideoLAN\VLC\vlc.exe, sometimes with ",0" after it
+                        string? icon = (entry?.GetValue("DisplayIcon") as string)?.Split(',')[0];
+                        if (Existing(icon) is { } path && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                            found.TryAdd(System.IO.Path.GetFileName(path), path);
+                    }
+                    catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
+                    {
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
+            {
             }
         }
         return found;
@@ -120,7 +141,7 @@ public static class ProgramInfo
     private static string? Existing(string? path)
     {
         string? trimmed = path?.Trim().Trim('"');
-        return !string.IsNullOrEmpty(trimmed) && System.IO.Path.IsPathRooted(trimmed) && File.Exists(trimmed) ? trimmed : null;
+        return !string.IsNullOrEmpty(trimmed) && ConfigNormalizer.IsLocalDrivePath(trimmed) && File.Exists(trimmed) ? trimmed : null;
     }
 
     private static unsafe nint ExtractIcon(string path, int index, int size)
@@ -163,26 +184,35 @@ public static class ProgramInfo
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static unsafe BOOL OnWindow(HWND window, LPARAM data)
     {
-        if (!PInvoke.IsWindowVisible(window) || !PInvoke.GetWindow(window, GET_WINDOW_CMD.GW_OWNER).IsNull)
-            return true;
-        int style = PInvoke.GetWindowLong(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
-        if ((style & (int)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW) != 0)
-            return true;
-        int cloaked = 0;
-        if (PInvoke.DwmGetWindowAttribute(window, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(int)).Succeeded && cloaked != 0)
-            return true;
-        int length = PInvoke.GetWindowTextLength(window);
-        if (length == 0)
-            return true;
-
-        Span<char> title = length < 512 ? stackalloc char[length + 1] : new char[length + 1];
-        fixed (char* chars = title)
-            length = PInvoke.GetWindowText(window, chars, title.Length);
-        _ = PInvoke.GetWindowThreadProcessId(window, out uint processId);
-        if (ForegroundWatcher.GetProcessPath(processId) is { } path)
+        try
         {
-            var list = (List<RunningProgram>)GCHandle.FromIntPtr(data).Target!;
-            list.Add(new RunningProgram(path, DisplayName(path), title[..length].ToString()));
+            if (!PInvoke.IsWindowVisible(window) || !PInvoke.GetWindow(window, GET_WINDOW_CMD.GW_OWNER).IsNull)
+                return true;
+            int style = PInvoke.GetWindowLong(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+            if ((style & (int)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW) != 0)
+                return true;
+            int cloaked = 0;
+            if (PInvoke.DwmGetWindowAttribute(window, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(int)).Succeeded && cloaked != 0)
+                return true;
+            int length = PInvoke.GetWindowTextLength(window);
+            if (length <= 0)
+                return true;
+
+            Span<char> title = length < 512 ? stackalloc char[length + 1] : new char[length + 1];
+            fixed (char* chars = title)
+                length = PInvoke.GetWindowText(window, chars, title.Length);
+            if (length <= 0)
+                return true;
+            _ = PInvoke.GetWindowThreadProcessId(window, out uint processId);
+            if (ForegroundWatcher.GetProcessPath(processId) is { } path)
+            {
+                var list = (List<RunningProgram>)GCHandle.FromIntPtr(data).Target!;
+                list.Add(new RunningProgram(path, DisplayName(path), title[..Math.Min(length, title.Length)].ToString()));
+            }
+        }
+        catch
+        {
+            // Never let a managed exception unwind across the native EnumWindows callback boundary.
         }
         return true;
     }
