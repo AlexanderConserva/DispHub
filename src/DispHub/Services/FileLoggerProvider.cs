@@ -13,15 +13,18 @@ namespace DispHub.Services;
 public sealed class FileLoggerProvider : ILoggerProvider
 {
     private const int DaysToKeep = 7;
+    private const int MaxQueued = 10_000;
     private readonly string _directory;
-    private readonly BlockingCollection<string> _queue = new(boundedCapacity: 10_000);
-    private readonly Thread _writer;
+    private readonly ConcurrentQueue<string> _queue = new();
+    private int _queuedCount;
+    private int _draining;
+    private volatile bool _disposed;
+    private bool _directoryEnsured;
+    private Task _drainTask = Task.CompletedTask;
 
     public FileLoggerProvider(string directory)
     {
         _directory = directory;
-        _writer = new Thread(WriteLoop) { IsBackground = true, Name = "DispHub log" };
-        _writer.Start();
         DeleteOldFiles();
     }
 
@@ -29,27 +32,75 @@ public sealed class FileLoggerProvider : ILoggerProvider
 
     public void Dispose()
     {
-        _queue.CompleteAdding();
-        _writer.Join(TimeSpan.FromSeconds(2));
-        _queue.Dispose();
+        _disposed = true;
+        try
+        {
+            _drainTask.Wait(TimeSpan.FromSeconds(2));
+        }
+        catch (AggregateException)
+        {
+        }
     }
 
-    private void Enqueue(string line) => _queue.TryAdd(line);
-
-    private void WriteLoop()
+    private void Enqueue(string line)
     {
-        foreach (string line in _queue.GetConsumingEnumerable())
+        if (_disposed)
+            return;
+        if (Interlocked.Increment(ref _queuedCount) > MaxQueued)
+        {
+            Interlocked.Decrement(ref _queuedCount);
+            return;
+        }
+        _queue.Enqueue(line);
+        ScheduleDrain();
+    }
+
+    private void ScheduleDrain()
+    {
+        if (Interlocked.CompareExchange(ref _draining, 1, 0) == 0)
+            _drainTask = Task.Run(Drain);
+    }
+
+    private void Drain()
+    {
+        var batch = new StringBuilder();
+        while (true)
         {
             try
             {
-                Directory.CreateDirectory(_directory);
-                string path = Path.Combine(_directory, $"disphub-{DateTime.Now:yyyy-MM-dd}.log");
-                File.AppendAllText(path, line, Encoding.UTF8);
+                while (_queue.TryDequeue(out string? line))
+                {
+                    Interlocked.Decrement(ref _queuedCount);
+                    batch.Append(line);
+                }
+
+                if (batch.Length > 0)
+                {
+                    try
+                    {
+                        if (!_directoryEnsured)
+                        {
+                            Directory.CreateDirectory(_directory);
+                            _directoryEnsured = true;
+                        }
+                        string path = Path.Combine(_directory, $"disphub-{DateTime.Now:yyyy-MM-dd}.log");
+                        File.AppendAllText(path, batch.ToString(), Encoding.UTF8);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _directoryEnsured = false;
+                        // Logging must never take the app down.
+                    }
+                    batch.Clear();
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            finally
             {
-                // Logging must never take the app down.
+                Interlocked.Exchange(ref _draining, 0);
             }
+
+            if (_queue.IsEmpty || Interlocked.CompareExchange(ref _draining, 1, 0) != 0)
+                return;
         }
     }
 

@@ -16,18 +16,24 @@ public static class MemoryTrim
 
     public static void Schedule(TimeSpan? delay = null)
     {
-        _timer?.Stop();
-        _timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = delay ?? TimeSpan.FromSeconds(5) };
-        _timer.Tick += (_, _) =>
+        if (_timer is null)
         {
-            _timer.Stop();
-            TrimNow();
-        };
+            _timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle);
+            _timer.Tick += (_, _) =>
+            {
+                _timer.Stop();
+                TrimNow();
+            };
+        }
+        _timer.Stop();
+        _timer.Interval = delay ?? TimeSpan.FromSeconds(5);
         _timer.Start();
     }
 
     public static void TrimNow()
     {
+        Controls.ColorPreview.Trim();
+        AppIcons.Trim();
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         Platform.Shell.WindowHelpers.TrimWorkingSet();

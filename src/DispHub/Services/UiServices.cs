@@ -152,6 +152,7 @@ public sealed class ThemeService
     private readonly HashSet<FluentWindow> _flyouts = [];
     private readonly AppController _app;
     private UiConfig _ui = new();
+    private bool? _transparencyEffects;
     private Action? _slide;
 
     public ThemeService(AppController app)
@@ -186,7 +187,11 @@ public sealed class ThemeService
     public void RefreshWindows() => UpdateWindows();
 
     /// <summary>Windows switched light or dark mode, or its accent colour.</summary>
-    public void OnWindowsThemeChanged() => Apply(_ui);
+    public void OnWindowsThemeChanged()
+    {
+        _transparencyEffects = null;
+        Apply(_ui);
+    }
 
     /// <summary>
     /// Call from the window's SourceInitialized, before it first shows. A flyout (the quick panel, on-screen messages)
@@ -405,16 +410,22 @@ public sealed class ThemeService
     }
 
     /// <summary>Windows' "Transparency effects" switch (Settings > Personalisation > Colours).</summary>
-    private static bool TransparencyEffectsOn()
+    private bool TransparencyEffectsOn()
     {
+        if (_transparencyEffects is { } cached)
+            return cached;
+        bool enabled = true;
         try
         {
-            return new global::Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled;
+            using Microsoft.Win32.RegistryKey? key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (key?.GetValue("EnableTransparency") is int value)
+                enabled = value != 0;
         }
-        catch (System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
         {
-            return true;
         }
+        _transparencyEffects = enabled;
+        return enabled;
     }
 
     private void UpdateWindow(FluentWindow window)

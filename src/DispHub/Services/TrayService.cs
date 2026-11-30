@@ -208,8 +208,8 @@ public sealed class TrayService : IDisposable
     private static byte[] LoadResource(string path)
     {
         using Stream stream = Application.GetResourceStream(new Uri($"pack://application:,,,/{path}")).Stream;
-        using var memory = new MemoryStream();
-        stream.CopyTo(memory);
-        return memory.ToArray();
+        byte[] buffer = new byte[stream.Length];
+        stream.ReadExactly(buffer);
+        return buffer;
     }
 }

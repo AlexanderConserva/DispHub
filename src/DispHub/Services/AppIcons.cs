@@ -13,8 +13,12 @@ namespace DispHub.Services;
 /// <summary>Program icons for the Apps page, extracted once per program.</summary>
 public static class AppIcons
 {
+    private const int MaxCached = 64;
     private static readonly Dictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Lazy<ImageSource?> Generic = new(() => ToImage(ProgramInfo.GenericIcon(64)));
+
+    /// <summary>Drops cached icons so transient foreground programs don't stay in memory while hidden in the tray.</summary>
+    internal static void Trim() => Cache.Clear();
 
     /// <summary>
     /// The icon of the program at <paramref name="path"/>. With only a file name, or a folder it has since moved from,
@@ -29,6 +33,8 @@ public static class AppIcons
         ImageSource? image = Path.IsPathRooted(path) && File.Exists(path) ? ToImage(ProgramInfo.ExtractIcon(path, 64)) : null;
         if (image is null && ProgramInfo.Find(path) is { } found)
             image = ToImage(ProgramInfo.ExtractIcon(found, 64));
+        if (Cache.Count >= MaxCached)
+            Cache.Clear();
         return Cache[path] = image ?? Generic.Value;
     }
 
