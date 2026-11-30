@@ -6,6 +6,7 @@ using System.IO;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DispHub.Core.Config;
 using DispHub.Core.Model;
 using DispHub.Core.Rules;
 using DispHub.Localization;
@@ -109,6 +110,7 @@ public sealed partial class AppsViewModel : PageViewModel
             Title = Loc.Get("Apps_ChooseProgram"),
             Filter = Loc.Get("Apps_ProgramsFilter"),
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            RestoreDirectory = true,
         };
         if (dialog.ShowDialog() == true)
             Add(dialog.FileName);
@@ -136,14 +138,21 @@ public sealed partial class AppsViewModel : PageViewModel
 
     private void Add(string path)
     {
+        if (!CanAddRule)
+        {
+            IsPicking = false;
+            _upgrade.ShowUpgrade(Loc.Get("Upgrade_AppRules"));
+            return;
+        }
         string executable = Path.GetFileName(path);
-        if (_app.Config.AppRules.Exists(r => RuleEngine.Matches(r, path)))
+        if (string.IsNullOrWhiteSpace(executable) || _app.Config.AppRules.Exists(r => RuleEngine.Matches(r, path)))
         {
             IsPicking = false;
             return;
         }
         Profile profile = _app.Config.Profiles.FirstOrDefault(p => p.Id != _app.Config.ActiveProfileId) ?? _app.Config.Profiles[0];
-        _app.Config.AppRules.Add(new AppRule { Executable = executable, Path = path, ProfileId = profile.Id });
+        string? localPath = ConfigNormalizer.IsLocalDrivePath(path) ? path : null;
+        _app.Config.AppRules.Add(new AppRule { Executable = executable, Path = localPath, ProfileId = profile.Id });
         IsPicking = false;
         Save(reload: true);
     }
@@ -220,7 +229,9 @@ public sealed partial class AppRuleItem : ObservableObject
         _rule = rule;
         IsLocked = isLocked;
         Profiles = profiles;
-        string? path = rule.Path ?? (Path.IsPathRooted(rule.Executable) ? rule.Executable : null);
+        string? path = ConfigNormalizer.IsLocalDrivePath(rule.Path)
+            ? rule.Path
+            : ConfigNormalizer.IsLocalDrivePath(rule.Executable) ? rule.Executable : null;
         // A rule that only knows the name, or a folder the program has moved from: find it for its name and icon.
         if (path is null || !File.Exists(path))
             path = ProgramInfo.Find(rule.Executable) ?? path;

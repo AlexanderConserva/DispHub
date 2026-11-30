@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using DispHub.Core.Config;
 using DispHub.Platform.Shell;
 
 namespace DispHub.Services;
@@ -26,7 +27,7 @@ public static class AppIcons
             return null;
         if (Cache.TryGetValue(path, out ImageSource? cached))
             return cached;
-        ImageSource? image = Path.IsPathRooted(path) && File.Exists(path) ? ToImage(ProgramInfo.ExtractIcon(path, 64)) : null;
+        ImageSource? image = ConfigNormalizer.IsLocalDrivePath(path) && File.Exists(path) ? ToImage(ProgramInfo.ExtractIcon(path, 64)) : null;
         if (image is null && ProgramInfo.Find(path) is { } found)
             image = ToImage(ProgramInfo.ExtractIcon(found, 64));
         return Cache[path] = image ?? Generic.Value;

@@ -59,7 +59,8 @@ public partial class App : Application
 
         // Before anything reads the settings or starts a log.
         // The Store version has no developer switches: a fresh run would be a new Pro trial.
-        _fresh = Has(e.Args, FreshArgument) && !PackageInfo.IsStoreSigned;
+        string[] launchArgs = SanitizeArguments(e.Args);
+        _fresh = Has(launchArgs, FreshArgument) && !PackageInfo.IsStoreSigned;
         if (_fresh)
             AppPaths.UseDataDirectory(FreshDataDirectory());
 
@@ -75,7 +76,7 @@ public partial class App : Application
 
         try
         {
-            await StartAsync(e.Args);
+            await StartAsync(launchArgs);
         }
         catch (Exception ex)
         {
@@ -221,18 +222,18 @@ public partial class App : Application
         if (Has(args, SimulateMonitorArgument))
         {
             var simulated = new SimulatedMonitor();
-            services.AddSingleton<IDisplayBackend>(new SimulatedDisplayBackend(new WindowsDisplayBackend(), simulated));
+            services.AddSingleton<IColorApplier>(sp => new ColorApplier(
+                new SimulatedDisplayBackend(new WindowsDisplayBackend(), simulated), AppPaths.JournalPath, sp.GetRequiredService<ILogger<ColorApplier>>()));
             services.AddSingleton<IHardwareBrightness>(new SimulatedBrightness(new HardwareBrightness(), simulated));
             services.AddSingleton<IDisplayModeBackend>(new SimulatedModes(new DisplayModes(), simulated));
         }
         else
         {
-            services.AddSingleton<IDisplayBackend, WindowsDisplayBackend>();
+            services.AddSingleton<IColorApplier>(sp => new ColorApplier(
+                new WindowsDisplayBackend(), AppPaths.JournalPath, sp.GetRequiredService<ILogger<ColorApplier>>()));
             services.AddSingleton<IHardwareBrightness, HardwareBrightness>();
             services.AddSingleton<IDisplayModeBackend, DisplayModes>();
         }
-        services.AddSingleton<IColorApplier>(sp => new ColorApplier(
-            sp.GetRequiredService<IDisplayBackend>(), AppPaths.JournalPath, sp.GetRequiredService<ILogger<ColorApplier>>()));
         services.AddSingleton<IForegroundWatcher, ForegroundWatcher>();
         services.AddSingleton<IMonitorBrightness, MonitorBrightness>();
         services.AddSingleton<IMonitorModes, MonitorModes>();
@@ -336,6 +337,7 @@ public partial class App : Application
 
     private void HandleActivation(string[] args)
     {
+        args = SanitizeArguments(args);
         if (args.Contains("--exit", StringComparer.OrdinalIgnoreCase))
         {
             RequestExit();
@@ -356,6 +358,21 @@ public partial class App : Application
         ShowMainWindow();
         if (FindPresetLink(args) is { } link)
             _ = OfferPresetAsync(link);
+    }
+
+    /// <summary>
+    /// When launched via the registered unpackaged protocol handler (<c>--protocol "%1"</c>), ignore every CLI switch
+    /// so an untrusted URI cannot inject flags like <c>--diagnose</c>, <c>--exit</c> or <c>--fresh</c>.
+    /// </summary>
+    internal static string[] SanitizeArguments(string[] raw)
+    {
+        if (raw.Length > 0 && string.Equals(raw[0], ProtocolRegistration.ProtocolArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            return raw.Length >= 2 && raw[1].StartsWith(SharedPreset.Scheme + ":", StringComparison.OrdinalIgnoreCase)
+                ? [raw[1]]
+                : [];
+        }
+        return raw;
     }
 
     private static bool Has(IEnumerable<string> args, string argument) => args.Contains(argument, StringComparer.OrdinalIgnoreCase);
@@ -463,10 +480,20 @@ public partial class App : Application
         {
             // The Store version must be started through its app ID so it runs with its package identity.
             string? family = PackageInfo.IsPackaged ? global::Windows.ApplicationModel.Package.Current.Id.FamilyName : null;
-            ProcessStartInfo start = family is not null
-                ? new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{family}!DispHub")
-                : new ProcessStartInfo(Environment.ProcessPath!);
-            start.UseShellExecute = true;
+            ProcessStartInfo start;
+            if (family is not null)
+            {
+                string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                start = new ProcessStartInfo(explorer, $"shell:AppsFolder\\{family}!DispHub") { UseShellExecute = false };
+            }
+            else if (Environment.ProcessPath is { } exe)
+            {
+                start = new ProcessStartInfo(exe) { UseShellExecute = false };
+            }
+            else
+            {
+                return;
+            }
             Process.Start(start);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)

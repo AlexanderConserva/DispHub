@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -81,13 +83,35 @@ public sealed partial class AboutViewModel : PageViewModel
     private Task Upgrade() => _upgrade.PurchaseAsync();
 
     [RelayCommand]
-    private static void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    private static void OpenUrl(string url) => OpenExternalUrl(url);
+
+    internal static void OpenExternalUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Win32Exception)
+        {
+        }
+    }
 
     [RelayCommand]
     private static void OpenLogs()
     {
-        System.IO.Directory.CreateDirectory(AppPaths.LogDirectory);
-        Process.Start(new ProcessStartInfo(AppPaths.LogDirectory) { UseShellExecute = true });
+        try
+        {
+            Directory.CreateDirectory(AppPaths.LogDirectory);
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var start = new ProcessStartInfo(explorer) { UseShellExecute = false };
+            start.ArgumentList.Add(AppPaths.LogDirectory);
+            Process.Start(start);
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     [RelayCommand]
