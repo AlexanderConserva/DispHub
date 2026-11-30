@@ -73,6 +73,8 @@ public sealed class TourOverlay : Canvas
     private bool _highlightOnly;
     private Rect _from;
     private Rect _shown;
+    private Rect _lastPlaced;
+    private Size _lastSize;
     private DateTime _movedAt;
 
     public TourOverlay()
@@ -261,6 +263,7 @@ public sealed class TourOverlay : Canvas
         // With room around it, so it doesn't sit half hidden at the window's edge.
         target.BringIntoView(new Rect(0, -120, target.ActualWidth, target.ActualHeight + 240));
         _from = _shown;
+        _lastPlaced = Rect.Empty;
         _movedAt = DateTime.UtcNow;
 
         TourStep current = _steps[index];
@@ -292,18 +295,30 @@ public sealed class TourOverlay : Canvas
         double t = SmoothScrollViewer.ReduceMotion || _from.IsEmpty ? 1
             : Math.Clamp((DateTime.UtcNow - _movedAt).TotalMilliseconds / Glide.TotalMilliseconds, 0, 1);
         double ease = 1 - Math.Pow(1 - t, 3);
-        _shown = t >= 1 ? goal : new Rect(
+        Rect next = t >= 1 ? goal : new Rect(
             Lerp(_from.X, goal.X, ease), Lerp(_from.Y, goal.Y, ease),
             Lerp(_from.Width, goal.Width, ease), Lerp(_from.Height, goal.Height, ease));
 
-        _all.Rect = new Rect(0, 0, ActualWidth, ActualHeight);
-        _hole.Rect = _shown;
+        var size = new Size(ActualWidth, ActualHeight);
+        if (t >= 1 && next == _shown && goal == _lastPlaced && size == _lastSize)
+            return;
+
+        _shown = next;
+        _lastSize = size;
+        if (!_highlightOnly)
+        {
+            _all.Rect = new Rect(0, 0, size.Width, size.Height);
+            _hole.Rect = _shown;
+        }
         SetLeft(_ring, _shown.X);
         SetTop(_ring, _shown.Y);
         _ring.Width = _shown.Width;
         _ring.Height = _shown.Height;
         if (!_highlightOnly)
+        {
+            _lastPlaced = goal;
             PlaceCard(goal);
+        }
     }
 
     /// <summary>Puts the card below the part, or above, or beside it, whichever fits; always inside the window.</summary>

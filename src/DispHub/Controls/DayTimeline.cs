@@ -116,12 +116,12 @@ public sealed class DayTimeline : FrameworkElement
             var plate = new Rect(Math.Max(x0, fades ? fadeEnd : x0) + 6, TrackTop + ((TrackHeight - label.Height - 4) / 2), label.Width + 12, label.Height + 4);
             if (plate.Right + 4 < x1)
             {
-                dc.DrawRoundedRectangle(Frozen(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0))), null, plate, 4, 4);
+                dc.DrawRoundedRectangle(LabelPlateBrush, null, plate, 4, 4);
                 dc.DrawText(label, new Point(plate.X + 6, plate.Y + 2));
             }
         }
         dc.Pop();
-        dc.DrawRoundedRectangle(null, new Pen(stroke, 1), track, 6, 6);
+        dc.DrawRoundedRectangle(null, Frozen(new Pen(stroke, 1)), track, 6, 6);
 
         // Hour labels every 6 hours (every 3 when there's room for them).
         int step = width >= 640 ? 3 : 6;
@@ -140,7 +140,7 @@ public sealed class DayTimeline : FrameworkElement
         if (Now is { } now)
         {
             double x = X(now);
-            dc.DrawLine(new Pen(text, 2), new Point(x, TrackTop - 3), new Point(x, TrackTop + TrackHeight + 2));
+            dc.DrawLine(Frozen(new Pen(text, 2)), new Point(x, TrackTop - 3), new Point(x, TrackTop + TrackHeight + 2));
             dc.DrawEllipse(text, null, new Point(x, TrackTop - 4), 3.5, 3.5);
         }
     }
@@ -174,7 +174,7 @@ public sealed class DayTimeline : FrameworkElement
         double left = Math.Clamp(x - (icon.Width / 2), 0, ActualWidth - total);
         dc.DrawText(icon, new Point(left, 4));
         dc.DrawText(time, new Point(left + icon.Width + 4, 4));
-        dc.DrawLine(new Pen(brush, 1) { DashStyle = DashStyles.Dot }, new Point(x, 20), new Point(x, TrackTop));
+        dc.DrawLine(Frozen(new Pen(brush, 1) { DashStyle = DashStyles.Dot }), new Point(x, 20), new Point(x, TrackTop));
     }
 
     /// <summary>The stretch's photo, laid out across the whole bar so neighbouring stretches line up.</summary>
@@ -185,6 +185,12 @@ public sealed class DayTimeline : FrameworkElement
 
     private static readonly Brush SwitchLine = Frozen(new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)));
     private static readonly Brush SwitchEdge = Frozen(new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)));
+    private static readonly Brush LabelPlateBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)));
+    private static readonly FontFamily TextFont = new("Segoe UI Variable Text, Segoe UI");
+    private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    private static readonly Typeface TextRegular = new(TextFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+    private static readonly Typeface TextSemiBold = new(TextFont, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Typeface IconRegular = new(IconFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     private static T Frozen<T>(T freezable)
         where T : Freezable
@@ -195,9 +201,13 @@ public sealed class DayTimeline : FrameworkElement
 
     private Brush Resource(string key, Brush fallback) => TryFindResource(key) as Brush ?? fallback;
 
-    private static FormattedText Text(string value, double size, Brush brush, double dpi, FontWeight? weight = null, string family = "Segoe UI Variable Text, Segoe UI") =>
-        new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface(new FontFamily(family), FontStyles.Normal, weight ?? FontWeights.Normal, FontStretches.Normal), size, brush, dpi);
+    private static FormattedText Text(string value, double size, Brush brush, double dpi, FontWeight? weight = null, string? family = null)
+    {
+        Typeface typeface = family is not null
+            ? IconRegular
+            : weight == FontWeights.SemiBold ? TextSemiBold : TextRegular;
+        return new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, size, brush, dpi);
+    }
 
     private static string HourLabel(int hour) =>
         new TimeOnly(hour % 24, 0).ToString("t", CultureInfo.CurrentCulture);

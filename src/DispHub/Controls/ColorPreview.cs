@@ -26,26 +26,55 @@ public static class ColorPreview
     private const string Wide = "-wide";
     private const string Glass = "+glass";
     private const int MaxCached = 32;
+    private const int HomeGlassDecodeWidth = 660;
+    private const int WalkthroughDecodeWidth = 860;
+    private const int ThumbnailDecodeWidth = 144;
     private static readonly Dictionary<(string, ColorSettings), BitmapSource> Cache = [];
     private static readonly Dictionary<string, (byte[] Pixels, int Width, int Height)> Sources = [];
+    private static byte[]? _scratch;
 
     public static string Picture { get; private set; } = DefaultPicture;
 
     /// <summary>Picks the picture every preview uses; unknown names fall back to the default.</summary>
-    public static void Use(string? picture) => Picture = picture is not null && Pictures.Contains(picture) ? picture : DefaultPicture;
+    public static void Use(string? picture)
+    {
+        string next = picture is not null && Pictures.Contains(picture) ? picture : DefaultPicture;
+        if (string.Equals(next, Picture, StringComparison.Ordinal))
+            return;
+        Picture = next;
+        Trim();
+    }
 
-    /// <summary>The picture as it is, for choosing one.</summary>
-    public static BitmapSource Original(string picture) => Render(picture, new ColorSettings());
+    /// <summary>Releases cached raw pixel buffers and rendered previews when windows hide to the tray.</summary>
+    internal static void Trim()
+    {
+        Sources.Clear();
+        Cache.Clear();
+        _scratch = null;
+    }
+
+    /// <summary>The picture as it is, at thumbnail size, for choosing one in Settings.</summary>
+    public static BitmapSource Original(string picture)
+    {
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.UriSource = new Uri($"pack://application:,,,/Assets/Previews/{picture}.jpg");
+        bitmap.DecodePixelWidth = ThumbnailDecodeWidth;
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.EndInit();
+        bitmap.Freeze();
+        return bitmap;
+    }
 
     public static BitmapSource Render(ColorSettings settings) => Render(Picture, settings);
 
     /// <summary>
-    /// The picture large (960 by 600) under the clear glass panel that holds DispHub's wordmark, for the Home page.
+    /// The picture large under the clear glass panel that holds DispHub's wordmark, for the Home page.
     /// The glass is part of the picture before the profile's colours, as it would be on the screen.
     /// </summary>
     public static BitmapSource Large(ColorSettings settings) => Render(Picture + Wide + Glass, settings);
 
-    /// <summary>A picture large (960 by 600) as it is, without the glass, for the walkthrough.</summary>
+    /// <summary>A picture large as it is, without the glass, for the walkthrough.</summary>
     public static BitmapSource Photo(string picture, ColorSettings settings) => Render(picture + Wide, settings);
 
     private static BitmapSource Render(string picture, ColorSettings settings)
@@ -55,26 +84,38 @@ public static class ColorPreview
             return cached;
 
         (byte[] source, int width, int height) = Load(picture);
-        byte[] pixels = new byte[source.Length];
+        byte[] pixels = _scratch is { Length: >= 0 } existing && existing.Length >= source.Length
+            ? existing
+            : _scratch = new byte[source.Length];
         GammaRamp ramp = RampBuilder.Build(settings);
         ReadOnlySpan<ushort> red = ramp.Red, green = ramp.Green, blue = ramp.Blue;
         double saturation = settings.Vibrance / (double)ColorSettings.NeutralVibrance;
         bool saturate = Math.Abs(saturation - 1) > 0.001;
 
-        for (int i = 0; i < source.Length; i += 4)
+        if (!saturate)
         {
-            double b = source[i], g = source[i + 1], r = source[i + 2];
-            if (saturate)
+            for (int i = 0; i < source.Length; i += 4)
             {
+                pixels[i] = (byte)(blue[source[i]] >> 8);
+                pixels[i + 1] = (byte)(green[source[i + 1]] >> 8);
+                pixels[i + 2] = (byte)(red[source[i + 2]] >> 8);
+                pixels[i + 3] = 255;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < source.Length; i += 4)
+            {
+                double b = source[i], g = source[i + 1], r = source[i + 2];
                 double luma = (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
                 r = luma + ((r - luma) * saturation);
                 g = luma + ((g - luma) * saturation);
                 b = luma + ((b - luma) * saturation);
+                pixels[i] = (byte)(blue[Clamp(b)] >> 8);
+                pixels[i + 1] = (byte)(green[Clamp(g)] >> 8);
+                pixels[i + 2] = (byte)(red[Clamp(r)] >> 8);
+                pixels[i + 3] = 255;
             }
-            pixels[i] = (byte)(blue[Clamp(b)] >> 8);
-            pixels[i + 1] = (byte)(green[Clamp(g)] >> 8);
-            pixels[i + 2] = (byte)(red[Clamp(r)] >> 8);
-            pixels[i + 3] = 255;
         }
 
         BitmapSource bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
@@ -91,9 +132,15 @@ public static class ColorPreview
             return loaded;
         bool glass = picture.EndsWith(Glass, StringComparison.Ordinal);
         string file = glass ? picture[..^Glass.Length] : picture;
-        var decoder = BitmapDecoder.Create(
-            new Uri($"pack://application:,,,/Assets/Previews/{file}.jpg"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        var converted = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgra32, null, 0);
+        int decodeWidth = glass ? HomeGlassDecodeWidth : file.EndsWith(Wide, StringComparison.Ordinal) ? WalkthroughDecodeWidth : 0;
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.UriSource = new Uri($"pack://application:,,,/Assets/Previews/{file}.jpg");
+        if (decodeWidth > 0)
+            image.DecodePixelWidth = decodeWidth;
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        var converted = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
         int width = converted.PixelWidth, height = converted.PixelHeight;
         byte[] pixels = new byte[width * height * 4];
         converted.CopyPixels(pixels, width * 4, 0);
