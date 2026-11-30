@@ -24,7 +24,9 @@ public static class GdiGamma
 
     public static unsafe GammaRamp? TryGet(string deviceName)
     {
-        HDC dc = PInvoke.CreateDCW(deviceName, null, null, null);
+        if (!IsDisplayDevice(deviceName))
+            return null;
+        HDC dc = PInvoke.CreateDCW("DISPLAY", deviceName, null, null);
         if (dc.IsNull)
             return null;
         try
@@ -45,7 +47,9 @@ public static class GdiGamma
     public static unsafe GammaResult Set(string deviceName, GammaRamp ramp)
     {
         ArgumentNullException.ThrowIfNull(ramp);
-        HDC dc = PInvoke.CreateDCW(deviceName, null, null, null);
+        if (!IsDisplayDevice(deviceName))
+            return GammaResult.Failed;
+        HDC dc = PInvoke.CreateDCW("DISPLAY", deviceName, null, null);
         if (dc.IsNull)
             return GammaResult.Failed;
         try
@@ -76,4 +80,8 @@ public static class GdiGamma
         GammaRamp? current = TryGet(deviceName);
         return current is not null && current.ApproximatelyEquals(expected, ReadbackTolerance);
     }
+
+    private static bool IsDisplayDevice(string? deviceName) =>
+        !string.IsNullOrEmpty(deviceName) &&
+        deviceName.StartsWith(@"\\.\DISPLAY", StringComparison.OrdinalIgnoreCase);
 }

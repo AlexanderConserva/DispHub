@@ -36,6 +36,7 @@ public static class GammaRange
         {
             FileName = Path.Combine(Environment.SystemDirectory, "reg.exe"),
             Arguments = $"add \"HKLM\\{KeyPath}\" /v {ValueName} /t REG_DWORD /d 256 /f",
+            WorkingDirectory = Environment.SystemDirectory,
             UseShellExecute = true,
             Verb = "runas",
             WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
@@ -43,9 +44,8 @@ public static class GammaRange
         try
         {
             using var process = System.Diagnostics.Process.Start(start);
-            if (process is null)
+            if (process is null || !process.WaitForExit(TimeSpan.FromSeconds(30)))
                 return false;
-            process.WaitForExit(TimeSpan.FromSeconds(30));
             return process.ExitCode == 0;
         }
         catch (System.ComponentModel.Win32Exception)

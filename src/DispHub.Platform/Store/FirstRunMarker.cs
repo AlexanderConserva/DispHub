@@ -47,6 +47,8 @@ public sealed class CredentialFirstRunMarker(string target = "DispHub/FirstRun")
         }
         try
         {
+            if (credential->CredentialBlob == null || credential->CredentialBlobSize == 0)
+                return null;
             string text = Encoding.UTF8.GetString(credential->CredentialBlob, (int)credential->CredentialBlobSize);
             return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset date)
                 ? date

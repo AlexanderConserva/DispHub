@@ -546,7 +546,7 @@ public sealed class ColorApplier : IColorApplier
         {
             File.Delete(_journalPath);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "Could not delete the restore journal");
         }
