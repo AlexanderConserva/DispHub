@@ -33,6 +33,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DispHub.Tests" />
+    <!-- Avoid AOT-compiling the entire 24 MB Windows SDK projection for the handful of WinRT calls DispHub makes. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>
 
   <!-- The languages DispHub offers are the translations present, so a new Strings.<culture>.resx (for example from

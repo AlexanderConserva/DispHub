@@ -280,11 +280,7 @@ public partial class App : Application
     {
         if (_services is null)
             return;
-        MainWindow window = _services.GetRequiredService<MainWindow>();
-        bool wasHidden = !window.IsVisible;
-        window.ShowAndActivate();
-        if (wasHidden)
-            _services.GetRequiredService<MainViewModel>().SelectedPage.OnShown();
+        _services.GetRequiredService<MainWindow>().ShowAndActivate();
     }
 
     private QuickPanel CreateQuickPanel()
@@ -316,6 +312,8 @@ public partial class App : Application
                 _services!.GetRequiredService<MainWindow>().StartTour();
             else if (openWindowAfter)
                 ShowMainWindow();
+            else
+                MemoryTrim.Schedule();
         };
         window.Show();
         window.Activate();
@@ -417,7 +415,6 @@ public partial class App : Application
     {
         if (_exiting)
             return;
-        _services?.GetRequiredService<MainViewModel>().SelectedPage.OnHidden();
         if (_tray is not null && _services is not null)
             _tray.ShowStillRunningHint(_services.GetRequiredService<OsdService>());
         MemoryTrim.Schedule();

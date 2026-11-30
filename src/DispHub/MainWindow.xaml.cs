@@ -68,6 +68,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             if (e.PropertyName == nameof(MainViewModel.SelectedPage))
                 PageScroller.ResetToTop();
         };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+                viewModel.SelectedPage.OnShown();
+            else
+                viewModel.SelectedPage.OnHidden();
+        };
     }
 
     /// <summary>The guided tour of this window, on the Home page.</summary>

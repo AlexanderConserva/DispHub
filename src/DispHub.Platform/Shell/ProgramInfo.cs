@@ -143,7 +143,7 @@ public static class ProgramInfo
     /// <summary>Programs with a visible, regular window, one entry per program, DispHub excluded.</summary>
     public static unsafe IReadOnlyList<RunningProgram> WithWindows()
     {
-        var found = new List<RunningProgram>();
+        var found = new List<(string Path, string Title)>();
         GCHandle handle = GCHandle.Alloc(found);
         try
         {
@@ -157,6 +157,7 @@ public static class ProgramInfo
             .Where(p => !Hidden.Contains(System.IO.Path.GetFileName(p.Path)) && !string.Equals(p.Path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
             .GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
+            .Select(p => new RunningProgram(p.Path, DisplayName(p.Path), p.Title))
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
@@ -181,8 +182,8 @@ public static class ProgramInfo
         _ = PInvoke.GetWindowThreadProcessId(window, out uint processId);
         if (ForegroundWatcher.GetProcessPath(processId) is { } path)
         {
-            var list = (List<RunningProgram>)GCHandle.FromIntPtr(data).Target!;
-            list.Add(new RunningProgram(path, DisplayName(path), title[..length].ToString()));
+            var list = (List<(string Path, string Title)>)GCHandle.FromIntPtr(data).Target!;
+            list.Add((path, title[..length].ToString()));
         }
         return true;
     }
