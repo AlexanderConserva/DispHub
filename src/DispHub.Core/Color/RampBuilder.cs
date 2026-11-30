@@ -17,25 +17,28 @@ public static class RampBuilder
         if (s.HasNeutralRamp)
             return GammaRamp.Identity();
 
+        bool neutralGamma = Math.Abs(s.Gamma - 1.0) < 0.0005;
         double inverseGamma = 1.0 / s.Gamma;
         double contrast = 1.0 + (s.Contrast / 100.0);
         double brightness = s.Brightness / 100.0;
         double shadows = s.ShadowBoost / (double)ColorSettings.ShadowBoostMax;
         (double r, double g, double b) = Blackbody.Multipliers(s.TemperatureK);
-        double[] multipliers = [r, g, b];
 
         var ramp = new GammaRamp();
+        Span<ushort> red = ramp.Red, green = ramp.Green, blue = ramp.Blue;
         for (int i = 0; i < GammaRamp.Size; i++)
         {
-            double y = Math.Pow(i / 255.0, inverseGamma);
+            double x = i / 255.0;
+            double y = neutralGamma ? x : Math.Pow(x, inverseGamma);
             y = LiftShadows(y, shadows);
             y = 0.5 + ((y - 0.5) * contrast);
             // Positive brightness lifts shadows by up to 25 %; negative dims everything by up to 50 %.
             y = brightness >= 0 ? y + (brightness * 0.5 * (1 - y)) : y * (1 + brightness);
             y = Math.Clamp(y, 0, 1);
 
-            for (int c = 0; c < 3; c++)
-                ramp.Channel(c)[i] = ToUShort(y * multipliers[c]);
+            red[i] = ToUShort(y * r);
+            green[i] = ToUShort(y * g);
+            blue[i] = ToUShort(y * b);
         }
 
         MakeMonotonic(ramp);
@@ -47,8 +50,15 @@ public static class RampBuilder
     /// the way up (by 8 % of full scale at <paramref name="amount"/> 1) and is gone by 40 %, so mid-tones and
     /// highlights keep their contrast. Near black the gain stays under 4 times, so noise and banding stay small.
     /// </summary>
-    public static double LiftShadows(double y, double amount) =>
-        amount <= 0 ? y : y + (amount * 2.8 * y * Math.Pow(1 - y, 12));
+    public static double LiftShadows(double y, double amount)
+    {
+        if (amount <= 0)
+            return y;
+        double u = 1 - y;
+        double u2 = u * u;
+        double u4 = u2 * u2;
+        return y + (amount * 2.8 * y * u4 * u4 * u4);
+    }
 
     /// <summary>
     /// Returns <paramref name="target"/> if it is within <paramref name="limits"/>, otherwise the closest
@@ -63,15 +73,18 @@ public static class RampBuilder
 
         GammaRamp identity = GammaRamp.Identity();
         GammaRamp best = identity;
+        GammaRamp candidate = new();
         double low = 0;
         double high = 1;
         for (int step = 0; step < 12; step++)
         {
             double t = (low + high) / 2;
-            GammaRamp candidate = Blend(identity, target, t);
+            BlendInto(identity, target, t, candidate);
             if (limits.Accepts(candidate))
             {
-                best = candidate;
+                if (ReferenceEquals(best, identity))
+                    best = new GammaRamp();
+                (best, candidate) = (candidate, best);
                 low = t;
             }
             else
@@ -87,15 +100,20 @@ public static class RampBuilder
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
         var result = new GammaRamp();
+        BlendInto(from, to, t, result);
+        return result;
+    }
+
+    private static void BlendInto(GammaRamp from, GammaRamp to, double t, GammaRamp destination)
+    {
         for (int c = 0; c < 3; c++)
         {
             ReadOnlySpan<ushort> a = from.Channel(c);
             ReadOnlySpan<ushort> b = to.Channel(c);
-            Span<ushort> output = result.Channel(c);
+            Span<ushort> output = destination.Channel(c);
             for (int i = 0; i < GammaRamp.Size; i++)
                 output[i] = (ushort)Math.Round(a[i] + (t * (b[i] - a[i])));
         }
-        return result;
     }
 
     private static void MakeMonotonic(GammaRamp ramp)

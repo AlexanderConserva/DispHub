@@ -125,7 +125,7 @@ public static class RuleEngine
             return string.Equals(Path.GetFullPath(wanted), Path.GetFullPath(executablePath), StringComparison.OrdinalIgnoreCase);
 
         // A rule by name, or a program whose folder Windows wouldn't tell us: compare the file names.
-        return string.Equals(Path.GetFileName(wanted), Path.GetFileName(executablePath), StringComparison.OrdinalIgnoreCase);
+        return Path.GetFileName(wanted.AsSpan()).Equals(Path.GetFileName(executablePath.AsSpan()), StringComparison.OrdinalIgnoreCase);
 
         static bool HasFolder(string path) => path.Contains('\\', StringComparison.Ordinal) || path.Contains('/', StringComparison.Ordinal);
     }

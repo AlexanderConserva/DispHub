@@ -23,6 +23,10 @@ public static class ScheduleTimeline
     public static readonly TimeOnly FallbackSunrise = new(7, 0);
     public static readonly TimeOnly FallbackSunset = new(19, 0);
 
+    private sealed record CachedSun(DateOnly Day, double Latitude, double Longitude, string ZoneId, DateTime Sunrise, DateTime Sunset);
+
+    private static volatile CachedSun? _lastSun;
+
     public static ScheduleDays DayFlag(DayOfWeek day) => day switch
     {
         DayOfWeek.Monday => ScheduleDays.Monday,
@@ -34,10 +38,20 @@ public static class ScheduleTimeline
         _ => ScheduleDays.Sunday,
     };
 
-    public static (DateTime Sunrise, DateTime Sunset) SunOn(DateOnly day, GeoLocation? location, TimeZoneInfo zone) =>
-        location is not null && SunCalculator.SunTimes(day, location.Latitude, location.Longitude, zone) is { } times
-            ? times
-            : (day.ToDateTime(FallbackSunrise), day.ToDateTime(FallbackSunset));
+    public static (DateTime Sunrise, DateTime Sunset) SunOn(DateOnly day, GeoLocation? location, TimeZoneInfo zone)
+    {
+        if (location is null)
+            return (day.ToDateTime(FallbackSunrise), day.ToDateTime(FallbackSunset));
+        if (_lastSun is { } cached && cached.Day == day && cached.Latitude == location.Latitude &&
+            cached.Longitude == location.Longitude && cached.ZoneId == zone.Id)
+        {
+            return (cached.Sunrise, cached.Sunset);
+        }
+        (DateTime sunrise, DateTime sunset) = SunCalculator.SunTimes(day, location.Latitude, location.Longitude, zone)
+            ?? (day.ToDateTime(FallbackSunrise), day.ToDateTime(FallbackSunset));
+        _lastSun = new CachedSun(day, location.Latitude, location.Longitude, zone.Id, sunrise, sunset);
+        return (sunrise, sunset);
+    }
 
     /// <summary>When <paramref name="slot"/> starts on <paramref name="day"/>, kept within that day.</summary>
     public static DateTime StartOn(ScheduleSlot slot, DateOnly day, GeoLocation? location, TimeZoneInfo zone)
@@ -68,18 +82,53 @@ public static class ScheduleTimeline
     public static SchedulePosition? Locate(ScheduleConfig schedule, DateTime now, TimeZoneInfo zone, Func<Guid, bool>? isValid = null)
     {
         ArgumentNullException.ThrowIfNull(schedule);
-        DateOnly today = DateOnly.FromDateTime(now);
-        // A week back is always enough to find the running slot, and a week ahead to find the next one.
-        var occurrences = new List<ScheduleOccurrence>();
-        for (int offset = -7; offset <= 7; offset++)
-            occurrences.AddRange(ForDay(schedule, today.AddDays(offset), zone, isValid));
-
-        int index = occurrences.FindLastIndex(o => o.Start <= now);
-        if (index < 0)
+        if (schedule.Slots.Count == 0)
             return null;
-        ScheduleOccurrence current = occurrences[index];
-        ScheduleOccurrence? previous = index > 0 ? occurrences[index - 1] : null;
-        ScheduleOccurrence next = index + 1 < occurrences.Count ? occurrences[index + 1] : current with { Start = current.Start.AddDays(7) };
+
+        DateOnly today = DateOnly.FromDateTime(now);
+        IReadOnlyList<ScheduleOccurrence> todaySlots = ForDay(schedule, today, zone, isValid);
+
+        // Scan backwards from today up to a week back until we find the current slot and the one before it.
+        ScheduleOccurrence? current = null;
+        ScheduleOccurrence? previous = null;
+        for (int offset = 0; offset >= -7; offset--)
+        {
+            IReadOnlyList<ScheduleOccurrence> daySlots = offset == 0 ? todaySlots : ForDay(schedule, today.AddDays(offset), zone, isValid);
+            for (int i = daySlots.Count - 1; i >= 0; i--)
+            {
+                if (daySlots[i].Start > now)
+                    continue;
+                if (current is null)
+                {
+                    current = daySlots[i];
+                }
+                else
+                {
+                    previous = daySlots[i];
+                    break;
+                }
+            }
+            if (previous is not null)
+                break;
+        }
+        if (current is null)
+            return null;
+
+        // Scan forwards from today up to a week ahead for the first slot strictly after now.
+        ScheduleOccurrence? next = null;
+        for (int offset = 0; offset <= 7 && next is null; offset++)
+        {
+            IReadOnlyList<ScheduleOccurrence> daySlots = offset == 0 ? todaySlots : ForDay(schedule, today.AddDays(offset), zone, isValid);
+            for (int i = 0; i < daySlots.Count; i++)
+            {
+                if (daySlots[i].Start > now)
+                {
+                    next = daySlots[i];
+                    break;
+                }
+            }
+        }
+        next ??= current with { Start = current.Start.AddDays(7) };
         return new SchedulePosition(current, previous, next);
     }
 }

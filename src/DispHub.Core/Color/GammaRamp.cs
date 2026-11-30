@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.InteropServices;
+
 namespace DispHub.Core.Color;
 
 /// <summary>A 256-entry-per-channel gamma ramp in the layout SetDeviceGammaRamp expects (R, G, B).</summary>
@@ -62,7 +64,7 @@ public sealed class GammaRamp
     /// </summary>
     public double? DimFactor()
     {
-        double factor = Math.Max(Red[^1], Math.Max(Green[^1], Blue[^1])) / (double)Identity().Red[^1];
+        double factor = Math.Max(Red[^1], Math.Max(Green[^1], Blue[^1])) / (double)ushort.MaxValue;
         if (factor is < 0.05 or > 0.97)
             return null;
         for (int c = 0; c < 3; c++)
@@ -88,29 +90,17 @@ public sealed class GammaRamp
         return true;
     }
 
-    public string ToBase64()
-    {
-        byte[] bytes = new byte[_values.Length * 2];
-        Buffer.BlockCopy(_values, 0, bytes, 0, bytes.Length);
-        return Convert.ToBase64String(bytes);
-    }
+    public string ToBase64() => Convert.ToBase64String(MemoryMarshal.AsBytes(_values.AsSpan()));
 
     public static GammaRamp? FromBase64(string? base64)
     {
         if (string.IsNullOrEmpty(base64))
             return null;
-        try
-        {
-            byte[] bytes = Convert.FromBase64String(base64);
-            if (bytes.Length != Size * 3 * 2)
-                return null;
-            ushort[] values = new ushort[Size * 3];
-            Buffer.BlockCopy(bytes, 0, values, 0, bytes.Length);
-            return new GammaRamp(values);
-        }
-        catch (FormatException)
-        {
+        Span<byte> bytes = stackalloc byte[Size * 3 * 2];
+        if (!Convert.TryFromBase64String(base64, bytes, out int written) || written != bytes.Length)
             return null;
-        }
+        ushort[] values = new ushort[Size * 3];
+        bytes.CopyTo(MemoryMarshal.AsBytes(values.AsSpan()));
+        return new GammaRamp(values);
     }
 }

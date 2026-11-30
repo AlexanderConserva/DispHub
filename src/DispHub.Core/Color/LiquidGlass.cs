@@ -34,6 +34,11 @@ public static class LiquidGlass
 {
     private const double RefractiveIndex = 1.5;
 
+    private static readonly (double X, double Y, double Z) HalfLight1 = HalfVector(0.4, -0.7, 1.0);
+    private static readonly (double X, double Y, double Z) HalfLight2 = HalfVector(-0.3, 0.5, 1.0);
+    private static readonly (double X, double Y, double Z) DiffuseLight3 = Normalised(0.1, -0.3, 1.0);
+    private static readonly (double X, double Y, double Z) HalfLight4 = HalfVector(0.0, -0.9, 0.4);
+
     /// <summary>
     /// Draws a glass panel of <paramref name="width"/> by <paramref name="height"/> centred on
     /// (<paramref name="centreX"/>, <paramref name="centreY"/>) onto a copy of <paramref name="pixels"/> (BGRA, rows of
@@ -114,9 +119,13 @@ public static class LiquidGlass
                 double b = picture.Sample(sx - dx, sy - dy, 0) * lift;
 
                 // Reflection at grazing angles, highlights from four lights, a light rim and inner glow.
-                double fresnel = Math.Pow(1 - Math.Abs(nz), 4) * look.Fresnel;
-                double specular = (Light(nx, ny, nz, 0.4, -0.7, 1.0, 90, 1.0) + Light(nx, ny, nz, -0.3, 0.5, 1.0, 50, 0.3)
-                    + Diffuse(nx, ny, nz, 0.1, -0.3, 1.0, 6, 0.1) + Light(nx, ny, nz, 0.0, -0.9, 0.4, 120, 0.6)) * look.Specular;
+                double oneMinusNz = 1 - Math.Abs(nz);
+                double f2 = oneMinusNz * oneMinusNz;
+                double fresnel = f2 * f2 * look.Fresnel;
+                double d3 = Math.Max((nx * DiffuseLight3.X) + (-ny * DiffuseLight3.Y) + (nz * DiffuseLight3.Z), 0);
+                double d3Sq = d3 * d3;
+                double specular = (Light(nx, ny, nz, HalfLight1, 90, 1.0) + Light(nx, ny, nz, HalfLight2, 50, 0.3)
+                    + (d3Sq * d3Sq * d3Sq * 0.1) + Light(nx, ny, nz, HalfLight4, 120, 0.6)) * look.Specular;
                 double strokeWidth = 1.5 * s;
                 double stroke = SmoothStep(-strokeWidth - s, -strokeWidth, sdf) * (1 - SmoothStep(-s, 0, sdf));
                 stroke *= 0.4 + (0.6 * (0.5 + (0.5 * (-py / halfH))));   // brighter along the top
@@ -146,26 +155,19 @@ public static class LiquidGlass
         inside <= 0 ? 0 : inside >= depth ? depth : Math.Sqrt(inside * ((2 * depth) - inside));
 
     // Blinn-Phong with the viewer straight in front. Light directions are given with y pointing up, as in the shader.
-    private static double Light(double nx, double ny, double nz, double lx, double ly, double lz, double shininess, double strength)
+    private static double Light(double nx, double ny, double nz, (double X, double Y, double Z) h, double shininess, double strength) =>
+        Math.Pow(Math.Max((nx * h.X) + (-ny * h.Y) + (nz * h.Z), 0), shininess) * strength;
+
+    private static (double X, double Y, double Z) HalfVector(double lx, double ly, double lz)
     {
-        Normalise(ref lx, ref ly, ref lz);
-        double hx = lx, hy = ly, hz = lz + 1;
-        Normalise(ref hx, ref hy, ref hz);
-        return Math.Pow(Math.Max((nx * hx) + (-ny * hy) + (nz * hz), 0), shininess) * strength;
+        (double nx, double ny, double nz) = Normalised(lx, ly, lz);
+        return Normalised(nx, ny, nz + 1);
     }
 
-    private static double Diffuse(double nx, double ny, double nz, double lx, double ly, double lz, double power, double strength)
-    {
-        Normalise(ref lx, ref ly, ref lz);
-        return Math.Pow(Math.Max((nx * lx) + (-ny * ly) + (nz * lz), 0), power) * strength;
-    }
-
-    private static void Normalise(ref double x, ref double y, ref double z)
+    private static (double X, double Y, double Z) Normalised(double x, double y, double z)
     {
         double length = Math.Sqrt((x * x) + (y * y) + (z * z));
-        x /= length;
-        y /= length;
-        z /= length;
+        return (x / length, y / length, z / length);
     }
 
     private static double SmoothStep(double edge0, double edge1, double x)
