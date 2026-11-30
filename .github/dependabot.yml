@@ -8,6 +8,11 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    # Microsoft.Extensions shares .NET's version number, and a newer major brings its own copies of parts of the
+    # runtime. It moves only when the app moves to that .NET version.
+    ignore:
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget:
         patterns: ["*"]
