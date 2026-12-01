@@ -34,6 +34,10 @@
   <ItemGroup>
     <InternalsVisibleTo Include="DispHub.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The C# side of every Windows API, of which DispHub calls a handful: precompiled it would add 30 MB. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
 
   <!-- The languages DispHub offers are the translations present, so a new Strings.<culture>.resx (for example from
        Crowdin) shows up in Settings without code changes. Read at runtime by Loc.Languages. -->
