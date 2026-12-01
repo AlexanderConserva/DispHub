@@ -1,12 +1,10 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
-using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using DispHub.Core.Licensing;
@@ -152,7 +150,6 @@ public sealed class ThemeService
     private readonly HashSet<FluentWindow> _flyouts = [];
     private readonly AppController _app;
     private UiConfig _ui = new();
-    private Action? _slide;
 
     public ThemeService(AppController app)
     {
@@ -214,14 +211,13 @@ public sealed class ThemeService
     public void AttachPopups()
     {
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ComboBox), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnComboBoxLoaded));
-        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ContextMenu), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnContextMenuLoaded));
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ContextMenu), System.Windows.Controls.ContextMenu.OpenedEvent, new RoutedEventHandler(OnContextMenuOpened));
     }
 
     // WPF-UI draws these popups in a see-through window with a 30-point margin for its own shadow, and slides the list
     // in inside that window. A blur behind the window would fill the margin, and the window would show before the list
-    // arrives. So on Windows 11 the window is the list's size, Windows rounds it, the window stays hidden until its
-    // first frame is drawn, and then the whole window slides in.
+    // arrives. So on Windows 11 the window is the list's size, Windows rounds it, and the window stays hidden until its
+    // items are drawn. It stays where WPF puts it, so it opens in the right place and a click lands where it shows.
     private void OnComboBoxLoaded(object sender, RoutedEventArgs e)
     {
         var comboBox = (System.Windows.Controls.ComboBox)sender;
@@ -235,14 +231,8 @@ public sealed class ThemeService
         popup.Opened += (_, _) =>
         {
             if (PresentationSource.FromVisual(popup.Child) is HwndSource source)
-                ShowPopup(source, border, "ComboBoxDropDownBackground", above: popup.Child.PointToScreen(default).Y < comboBox.PointToScreen(default).Y);
+                ShowPopup(source, border, "ComboBoxDropDownBackground");
         };
-    }
-
-    private void OnContextMenuLoaded(object sender, RoutedEventArgs e)
-    {
-        if (HasMaterials && PresentationSource.FromVisual((Visual)sender) is HwndSource source)
-            WindowHelpers.Cloak(source.Handle, true);
     }
 
     private void OnContextMenuOpened(object sender, RoutedEventArgs e)
@@ -250,15 +240,21 @@ public sealed class ThemeService
         var menu = (System.Windows.Controls.ContextMenu)sender;
         if (!HasMaterials || PresentationSource.FromVisual(menu) is not HwndSource source)
             return;
+        // WPF has just shown the window, before drawing anything in it: hidden at once, it never shows empty.
+        WindowHelpers.Cloak(source.Handle, true);
         if (VisualTreeHelper.GetChildrenCount(menu) == 0 || VisualTreeHelper.GetChild(menu, 0) is not EffectThicknessDecorator decorator
             || decorator.Child is not Border border)
         {
             WindowHelpers.Cloak(source.Handle, false);
             return;
         }
+        // WPF fades a menu's items in and out as Windows' "fade menus" setting says, but the blur behind them shows and
+        // goes at full strength, so the box would show first and stay last. The menu shows and closes whole instead.
+        if (menu.Parent is Popup popup)
+            popup.PopupAnimation = PopupAnimation.None;
+        (source.RootVisual as UIElement)?.BeginAnimation(UIElement.OpacityProperty, null);
         Unshadow(decorator, border);
-        // Menus open below the pointer, or above it near the bottom of the screen.
-        ShowPopup(source, border, "ContextMenuBackground", above: Mouse.GetPosition(menu).Y > menu.ActualHeight / 2);
+        ShowPopup(source, border, "ContextMenuBackground");
     }
 
     private static void OnPopupSourceChanged(object sender, SourceChangedEventArgs e)
@@ -271,8 +267,9 @@ public sealed class ThemeService
     {
         decorator.Thickness = default;
         border.Effect = null;
-        // WPF-UI slides the list in inside its window, from 90 points up; the decorator moves it back by as much. The
-        // template's transform is frozen, so the slide would animate a copy: the border gets one of its own to animate.
+        // WPF-UI slides the list in inside its window, from 90 points up; the decorator moves it back by as much, so
+        // the list stays put. The template's transform is frozen, so the slide would animate a copy: the border gets
+        // one of its own to animate.
         if (border.RenderTransform is TranslateTransform && decorator.RenderTransform is not TranslateTransform)
         {
             var inner = new TranslateTransform();
@@ -283,7 +280,7 @@ public sealed class ThemeService
         }
     }
 
-    private void ShowPopup(HwndSource source, Border border, string background, bool above)
+    private void ShowPopup(HwndSource source, Border border, string background)
     {
         WindowHelpers.SetRoundCorners(source.Handle);
         if (PopupAcrylicOn())
@@ -297,51 +294,22 @@ public sealed class ThemeService
             border.SetResourceReference(Border.BackgroundProperty, background);
             WindowHelpers.SetAcrylic(source.Handle, null);
         }
-        SlideIn(source, above, animate: !_ui.ReduceMotion && SystemParameters.ClientAreaAnimation);
+        ShowWhenDrawn(source);
     }
 
-    // Shown once its first frame is drawn, then slides 16 points out from where it opened, easing out over 200 ms.
-    private void SlideIn(HwndSource source, bool above, bool animate)
+    // WPF draws the popup in the next frame and hands it to Windows shortly after, so it shows two frames later. No
+    // later than that: while it's hidden, Windows doesn't count it as under the pointer, and a click on it closes it.
+    private static void ShowWhenDrawn(HwndSource source)
     {
-        _slide?.Invoke();
-        System.Drawing.Rectangle end = WindowHelpers.Bounds(source.Handle);
-        double distance = animate && !end.IsEmpty ? 16 * source.CompositionTarget.TransformToDevice.M22 * (above ? 1 : -1) : 0;
-        void Offset(double y)
+        int frames = 0;
+        void Step(object? sender, EventArgs e)
         {
-            if (!source.IsDisposed && !end.IsEmpty)
-                WindowHelpers.MoveTo(source.Handle, end.X, end.Y + (int)Math.Round(y));
-        }
-        Offset(distance);
-        Stopwatch? clock = null;
-        void Finish()
-        {
+            if (++frames < 3 && !source.IsDisposed)
+                return;
             CompositionTarget.Rendering -= Step;
-            _slide = null;
             if (!source.IsDisposed)
                 WindowHelpers.Cloak(source.Handle, false);
-            Offset(0);
         }
-        void Step(object? s, EventArgs e)
-        {
-            if (clock is null)
-            {
-                // This frame draws the popup; it shows from the next one.
-                clock = new Stopwatch();
-                return;
-            }
-            if (!clock.IsRunning)
-            {
-                if (!source.IsDisposed)
-                    WindowHelpers.Cloak(source.Handle, false);
-                clock.Start();
-            }
-            double t = source.IsDisposed ? 1 : Math.Min(clock.Elapsed.TotalMilliseconds / 200, 1);
-            if (t >= 1)
-                Finish();
-            else
-                Offset(distance * Math.Pow(1 - t, 3));
-        }
-        _slide = Finish;
         CompositionTarget.Rendering += Step;
     }
 

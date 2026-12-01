@@ -34,6 +34,7 @@ public sealed class TrayService : IDisposable
     private readonly DispatcherTimer _retry = new() { Interval = RetryInterval };
     private readonly Func<Views.QuickPanel> _createPanel;
     private Views.QuickPanel? _panel;
+    private ContextMenu? _menu;
     private int _retries;
     private bool _paused;
 
@@ -148,11 +149,14 @@ public sealed class TrayService : IDisposable
 
     private void ShowMenu()
     {
+        // A click that reaches the icon while its menu is open replaces the menu rather than adding a second one.
+        if (_menu is not null)
+            _menu.IsOpen = false;
         // The menu only closes when clicking elsewhere if DispHub owns the foreground; clicking the icon allows that.
         WindowHelpers.BringToFront(_host);
-        ContextMenu menu = BuildMenu();
-        menu.Placement = PlacementMode.MousePoint;
-        menu.IsOpen = true;
+        _menu = BuildMenu();
+        _menu.Placement = PlacementMode.MousePoint;
+        _menu.IsOpen = true;
     }
 
     private ContextMenu BuildMenu()
