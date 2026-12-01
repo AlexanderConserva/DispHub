@@ -285,7 +285,7 @@ public sealed class ThemeService
         WindowHelpers.SetRoundCorners(source.Handle);
         if (PopupAcrylicOn())
         {
-            border.Background = Brushes.Transparent;
+            border.Background = AlmostClear;
             source.CompositionTarget.BackgroundColor = Colors.Transparent;
             WindowHelpers.SetAcrylic(source.Handle, FlyoutTint(ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark));
         }
@@ -307,10 +307,25 @@ public sealed class ThemeService
             if (++frames < 3 && !source.IsDisposed)
                 return;
             CompositionTarget.Rendering -= Step;
-            if (!source.IsDisposed)
-                WindowHelpers.Cloak(source.Handle, false);
+            if (source.IsDisposed)
+                return;
+            WindowHelpers.Cloak(source.Handle, false);
+            // WPF last looked for what's under the pointer while the window was hidden: a pointer that reached the
+            // menu by then and stays still would still count as outside it, and so would its click.
+            System.Windows.Input.Mouse.Synchronize();
         }
         CompositionTarget.Rendering += Step;
+    }
+
+    // A menu's window lets clicks through wherever nothing is drawn, so behind the items, where the blur shows, it
+    // draws black at 1 of 255: too faint to see, but enough for the pointer to be on the menu rather than behind it.
+    private static readonly SolidColorBrush AlmostClear = CreateAlmostClear();
+
+    private static SolidColorBrush CreateAlmostClear()
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+        brush.Freeze();
+        return brush;
     }
 
     private sealed class Negate : IValueConverter
