@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com) and
 versions follow [Semantic Versioning](https://semver.org).
 
+## [1.0.8] - 2026-12-01
+
+### Changed
+
+- A smaller download, and 30 MB less space once installed.
+
+### Fixed
+
+- Menus, such as the tray menu and a profile's menu, take a click anywhere on an item as soon as they show. Before, a
+  click away from an item's text could close the menu instead.
+- Menus and drop-down lists show whole and in place, without a moment of empty box first.
+- Searching settings finds what you type when Windows uses Turkish formats and DispHub is in English.
+
 ## [1.0.7] - 2026-11-25
 
 ### Added
@@ -92,6 +105,7 @@ First release of DispHub on the Microsoft Store: free, with a week of Pro to try
   Mica or acrylic backgrounds, text size and a compact menu.
 - English, German, Spanish, French, Italian, Dutch and Brazilian Portuguese.
 
+[1.0.8]: https://github.com/qlintenFX/DispHub/releases/tag/v1.0.8
 [1.0.7]: https://github.com/qlintenFX/DispHub/releases/tag/v1.0.7
 [1.0.6]: https://github.com/qlintenFX/DispHub/releases/tag/v1.0.6
 [1.0.5]: https://github.com/qlintenFX/DispHub/releases/tag/v1.0.5
