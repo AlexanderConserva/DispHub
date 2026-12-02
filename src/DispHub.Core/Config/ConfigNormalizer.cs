@@ -44,12 +44,7 @@ public static class ConfigNormalizer
                 fixes.Add($"Gave profile '{profile.Name}' a new ID.");
             }
 
-            string name = (profile.Name ?? "").Trim();
-            if (name.Length == 0)
-                name = "Profile";
-            if (name.Length > MaxNameLength)
-                name = name[..MaxNameLength];
-            profile.Name = name;
+            profile.Name = CleanName(profile.Name, "Profile");
 
             ColorSettings color = (profile.Color ?? ColorSettings.Neutral).Clamp();
             if (color != profile.Color)
@@ -117,14 +112,17 @@ public static class ConfigNormalizer
         return fixes;
     }
 
-    /// <summary>Trims a name, drops control characters and limits its length.</summary>
+    /// <summary>Trims a name, drops control and bidirectional control characters, and limits its length.</summary>
     public static string CleanName(string? name, string fallback)
     {
-        string cleaned = new string((name ?? "").Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        string cleaned = new string((name ?? "").Where(ch => !char.IsControl(ch) && !IsBidiControl(ch)).ToArray()).Trim();
         if (cleaned.Length == 0)
             return fallback;
         return cleaned.Length > MaxNameLength ? cleaned[..MaxNameLength] : cleaned;
     }
+
+    private static bool IsBidiControl(char ch) =>
+        ch is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
     private static string? ValidHotkeyOrNull(string? hotkey) =>
         HotkeyGesture.TryParse(hotkey, out HotkeyGesture gesture) ? gesture.ToString() : null;
