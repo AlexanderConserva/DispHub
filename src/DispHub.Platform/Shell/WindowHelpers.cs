@@ -232,6 +232,7 @@ public static partial class WindowHelpers
 
     // The one hand-written import: SetWindowCompositionAttribute isn't in the Win32 metadata, so CsWin32 can't make
     // it. Undocumented but unchanged since Windows 10; the shell and apps such as FluentFlyout use it for acrylic.
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("user32.dll")]
     private static unsafe partial int SetWindowCompositionAttribute(nint hwnd, WindowCompositionAttributeData* data);
 }

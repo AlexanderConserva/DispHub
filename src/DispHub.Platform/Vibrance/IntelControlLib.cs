@@ -50,8 +50,11 @@ internal sealed unsafe class IntelControlLib : IDisposable
 
     public static IntelControlLib? TryLoad()
     {
-        if (!Environment.Is64BitProcess || !NativeLibrary.TryLoad("ControlLib.dll", out nint library))
+        if (!Environment.Is64BitProcess ||
+            !NativeLibrary.TryLoad("ControlLib.dll", typeof(IntelControlLib).Assembly, DllImportSearchPath.System32, out nint library))
+        {
             return null;
+        }
 
         if (!NativeLibrary.TryGetExport(library, "ctlInit", out nint initAddress))
         {

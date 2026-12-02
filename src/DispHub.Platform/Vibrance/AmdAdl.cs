@@ -47,8 +47,11 @@ internal sealed unsafe class AmdAdl : IDisposable
 
     public static AmdAdl? TryLoad()
     {
-        if (!Environment.Is64BitProcess || !NativeLibrary.TryLoad("atiadlxx.dll", out nint library))
+        if (!Environment.Is64BitProcess ||
+            !NativeLibrary.TryLoad("atiadlxx.dll", typeof(AmdAdl).Assembly, DllImportSearchPath.System32, out nint library))
+        {
             return null;
+        }
 
         if (!NativeLibrary.TryGetExport(library, "ADL2_Main_Control_Create", out nint createAddress))
         {
