@@ -41,8 +41,11 @@ internal sealed unsafe class NvApi : IDisposable
     /// <summary>Loads and initialises NVAPI, or returns null when there is no NVIDIA driver.</summary>
     public static NvApi? TryLoad()
     {
-        if (!Environment.Is64BitProcess || !NativeLibrary.TryLoad("nvapi64.dll", out nint library))
+        if (!Environment.Is64BitProcess ||
+            !NativeLibrary.TryLoad("nvapi64.dll", typeof(NvApi).Assembly, DllImportSearchPath.System32, out nint library))
+        {
             return null;
+        }
 
         if (!NativeLibrary.TryGetExport(library, "nvapi_QueryInterface", out nint queryAddress))
         {
