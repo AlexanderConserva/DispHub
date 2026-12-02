@@ -41,11 +41,17 @@ $languages = @("en-US") + @(Get-ChildItem (Join-Path $root "src/DispHub/Localiza
     ForEach-Object { $_.BaseName.Substring("Strings.".Length) } | Sort-Object)
 $resources = ($languages | ForEach-Object { "<Resource Language=`"$_`" />" }) -join "`r`n    "
 
-# Locate makeappx and makepri from the Windows SDK build tools NuGet package.
-dotnet restore (Join-Path $PSScriptRoot "tools/Tools.csproj") | Out-Null
+# Locate makeappx and makepri from the pinned Windows SDK build tools NuGet package.
+$toolsProject = Join-Path $PSScriptRoot "tools/Tools.csproj"
+dotnet restore $toolsProject | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for Tools.csproj" }
+$toolsXml = [xml](Get-Content $toolsProject)
+$toolsVersion = ($toolsXml.Project.ItemGroup.PackageDownload | Where-Object { $_.Include -eq "Microsoft.Windows.SDK.BuildTools" } | Select-Object -First 1).Version.Trim('[', ']')
+if (-not $toolsVersion) { throw "Could not determine pinned Microsoft.Windows.SDK.BuildTools version from Tools.csproj" }
 $nuget = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME ".nuget/packages" }
-$toolsRoot = Get-ChildItem (Join-Path $nuget "microsoft.windows.sdk.buildtools") -Directory | Sort-Object Name | Select-Object -Last 1
-$bin = Get-ChildItem (Join-Path $toolsRoot.FullName "bin") -Directory | Where-Object { Test-Path (Join-Path $_.FullName "x64/makeappx.exe") } | Select-Object -Last 1
+$toolsRoot = Join-Path (Join-Path $nuget "microsoft.windows.sdk.buildtools") $toolsVersion
+if (-not (Test-Path $toolsRoot)) { throw "Pinned Microsoft.Windows.SDK.BuildTools $toolsVersion not found in $nuget" }
+$bin = Get-ChildItem (Join-Path $toolsRoot "bin") -Directory | Where-Object { Test-Path (Join-Path $_.FullName "x64/makeappx.exe") } | Select-Object -Last 1
 $makeappx = Join-Path $bin.FullName "x64/makeappx.exe"
 $makepri = Join-Path $bin.FullName "x64/makepri.exe"
 
@@ -79,6 +85,7 @@ foreach ($arch in $Architectures) {
     Copy-Item (Join-Path $layout "Assets") (Join-Path $staging "Assets") -Recurse
     $priConfig = Join-Path $artifacts "priconfig.xml"
     & $makepri createconfig /cf $priConfig /dq ($languages -join "_") /pv 10.0.0 /o | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed for $arch" }
     & $makepri new /pr $staging /cf $priConfig /mn (Join-Path $staging "AppxManifest.xml") /of (Join-Path $layout "resources.pri") /o | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "makepri failed for $arch" }
 
