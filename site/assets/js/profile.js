@@ -1,7 +1,6 @@
 // The page a shared profile link opens (getdisphub.com/p/?name=...&v=70). It shows the profile and opens it in
-// DispHub through disphub://preset with the same parameters. The values are only shown here: DispHub checks and
-// limits them again, and asks, before it adds the profile. Keep the limits in step with ColorSettings and
-// SharedPreset in DispHub.Core.
+// DispHub through a disphub://preset link rebuilt from the values shown. DispHub checks and limits them again,
+// and asks, before it adds the profile. Keep the limits in step with ColorSettings and SharedPreset in DispHub.Core.
 (() => {
   const query = new URLSearchParams(location.search);
   const known = ["name", "b", "c", "g", "t", "v", "s"].some((key) => query.has(key));
