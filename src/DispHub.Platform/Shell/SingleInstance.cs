@@ -38,7 +38,7 @@ public sealed class SingleInstance : IDisposable
         {
             using var client = new NamedPipeClientStream(".", PipeNameFor(Name), PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect(TimeSpan.FromSeconds(3));
-            byte[] payload = Encoding.UTF8.GetBytes(string.Join('\n', args));
+            byte[] payload = Encoding.UTF8.GetBytes(string.Join('\0', args));
             client.Write(payload);
             return true;
         }
@@ -90,7 +90,7 @@ public sealed class SingleInstance : IDisposable
                 await server.WaitForConnectionAsync(_cancel.Token);
                 using var reader = new StreamReader(server, Encoding.UTF8);
                 string text = await reader.ReadToEndAsync(_cancel.Token);
-                string[] args = text.Length == 0 ? [] : text.Split('\n');
+                string[] args = SplitArguments(text);
                 Activated?.Invoke(this, args);
             }
             catch (OperationCanceledException)
@@ -111,6 +111,9 @@ public sealed class SingleInstance : IDisposable
             }
         }
     }
+
+    internal static string[] SplitArguments(string text) =>
+        text.Length == 0 ? [] : text.Split(text.Contains('\0', StringComparison.Ordinal) ? '\0' : '\n');
 
     // Per session, like the mutex: the same user signed in twice (fast user switching, remote desktop) runs two.
     private static string PipeNameFor(string name)

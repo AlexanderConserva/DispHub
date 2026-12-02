@@ -50,4 +50,32 @@ public sealed class SingleInstanceTests
         Assert.True(only.TakeOver(TimeSpan.Zero));
         Assert.True(only.IsFirstInstance);
     }
+
+    [Fact]
+    public void SendToFirstInstance_PreservesNewlinesInsideArguments()
+    {
+        string name = "DispHubTest." + Guid.NewGuid().ToString("N");
+        using var first = new SingleInstance(name);
+        using var receivedEvent = new ManualResetEventSlim();
+        string[]? received = null;
+        first.Activated += (_, args) =>
+        {
+            received = args;
+            receivedEvent.Set();
+        };
+        first.StartListening();
+
+        using var second = new SingleInstance(name);
+        Assert.True(second.SendToFirstInstance(["--a", "line1\nline2", "--b"]));
+        Assert.True(receivedEvent.Wait(Wait, TestContext.Current.CancellationToken));
+        Assert.Equal<string>(["--a", "line1\nline2", "--b"], received!);
+    }
+
+    [Fact]
+    public void SplitArguments_UsesNullAndFallsBackToNewlinesForOlderMessages()
+    {
+        Assert.Empty(SingleInstance.SplitArguments(""));
+        Assert.Equal<string>(["--a", "line1\nline2", "--b"], SingleInstance.SplitArguments("--a\0line1\nline2\0--b"));
+        Assert.Equal<string>(["--first", "--second"], SingleInstance.SplitArguments("--first\n--second"));
+    }
 }
