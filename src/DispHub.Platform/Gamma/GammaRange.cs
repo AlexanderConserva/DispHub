@@ -43,9 +43,8 @@ public static class GammaRange
         try
         {
             using var process = System.Diagnostics.Process.Start(start);
-            if (process is null)
+            if (process is null || !process.WaitForExit(TimeSpan.FromSeconds(30)))
                 return false;
-            process.WaitForExit(TimeSpan.FromSeconds(30));
             return process.ExitCode == 0;
         }
         catch (System.ComponentModel.Win32Exception)
