@@ -123,6 +123,8 @@ internal sealed unsafe class IntelControlLib : IDisposable
     /// <summary>Sets saturation: 0 is greyscale, 1 is unchanged, 2 is double.</summary>
     public bool SetSaturation(Display display, double saturation)
     {
+        if (_disposed || _setPipeConfig == null)
+            return false;
         if (Math.Abs(saturation - 1) < 0.001)
             return RestoreDefault(display);
 
@@ -149,6 +151,8 @@ internal sealed unsafe class IntelControlLib : IDisposable
 
     public bool RestoreDefault(Display display)
     {
+        if (_disposed || _setPipeConfig == null)
+            return false;
         var block = new BlockConfig
         {
             Size = (uint)sizeof(BlockConfig),
@@ -162,7 +166,7 @@ internal sealed unsafe class IntelControlLib : IDisposable
             NumBlocks = 1,
             Blocks = &block,
         };
-        return _setPipeConfig != null && _setPipeConfig(display.Handle, &set) == Success;
+        return _setPipeConfig(display.Handle, &set) == Success;
     }
 
     /// <summary>Row-major saturation matrix using Rec.709 luma weights.</summary>

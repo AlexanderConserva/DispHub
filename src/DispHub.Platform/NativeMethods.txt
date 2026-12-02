@@ -26,6 +26,7 @@ SetVCPFeature
 
 // Laptop screen brightness over WMI
 CoInitializeEx
+CoUninitialize
 CoCreateInstance
 CoSetProxyBlanket
 WbemLocator

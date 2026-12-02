@@ -17,6 +17,7 @@ public sealed class IntelVibranceProvider : IVibranceProvider
     private readonly IntelControlLib _lib;
     private readonly Dictionary<string, int> _levels = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, IntelControlLib.Display> _displays = new(StringComparer.OrdinalIgnoreCase);
+    private bool _disposed;
 
     private IntelVibranceProvider(IntelControlLib lib) => _lib = lib;
 
@@ -62,8 +63,12 @@ public sealed class IntelVibranceProvider : IVibranceProvider
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
         foreach (IntelControlLib.Display display in _displays.Values)
             _lib.RestoreDefault(display);
+        _displays.Clear();
         _lib.Dispose();
     }
 }

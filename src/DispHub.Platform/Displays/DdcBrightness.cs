@@ -125,7 +125,14 @@ public sealed class DdcBrightness : IHardwareBrightness
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static unsafe BOOL Collect(HMONITOR monitor, HDC dc, RECT* clip, LPARAM data)
     {
-        ((List<HMONITOR>)GCHandle.FromIntPtr(data).Target!).Add(monitor);
+        try
+        {
+            ((List<HMONITOR>)GCHandle.FromIntPtr(data).Target!).Add(monitor);
+        }
+        catch
+        {
+            // Never let a managed exception unwind across the native EnumDisplayMonitors callback boundary.
+        }
         return true;
     }
 }
