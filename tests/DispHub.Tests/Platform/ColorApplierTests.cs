@@ -9,6 +9,7 @@ using DispHub.Platform.Gamma;
 using DispHub.Platform.Vibrance;
 using DispHub.Tests.Core;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DispHub.Tests.Platform;
 
@@ -254,7 +255,7 @@ public sealed class ColorApplierTests : IDisposable
     [Fact]
     public void UntilNextCheck_StaysAwakeWhenHdrMonitorHasAProfileApplied()
     {
-        var clock = new TestTimeProvider();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         int watchdogRuns = 0;
         _backend.Hdr = true;
         using var applier = new ColorApplier(
@@ -283,7 +284,7 @@ public sealed class ColorApplierTests : IDisposable
     [Fact]
     public void UntilNextCheck_SleepsAfterProfileIsClearedAndQuickChecksFinish()
     {
-        var clock = new TestTimeProvider();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         int watchdogRuns = 0;
         using var applier = new ColorApplier(
             _backend,
@@ -308,15 +309,6 @@ public sealed class ColorApplierTests : IDisposable
         applier.Dispose();
 
         Assert.Equal(Timeout.InfiniteTimeSpan, applier.UntilNextCheck());
-    }
-
-    private sealed class TestTimeProvider : TimeProvider
-    {
-        private long _ticks = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).UtcTicks;
-
-        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-
-        public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
     }
 
     private void Apply(ColorSettings settings) =>
