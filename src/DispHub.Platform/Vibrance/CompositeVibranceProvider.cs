@@ -9,6 +9,8 @@ namespace DispHub.Platform.Vibrance;
 /// <summary>Routes each display to whichever GPU vendor drives it.</summary>
 public sealed class CompositeVibranceProvider(IReadOnlyList<IVibranceProvider> providers) : IVibranceProvider
 {
+    private bool _disposed;
+
     public string Vendor => string.Join(" + ", providers.Select(p => p.Vendor));
 
     public void Refresh(IReadOnlyList<MonitorInfo> monitors)
@@ -25,6 +27,9 @@ public sealed class CompositeVibranceProvider(IReadOnlyList<IVibranceProvider> p
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
         foreach (IVibranceProvider provider in providers)
             provider.Dispose();
     }

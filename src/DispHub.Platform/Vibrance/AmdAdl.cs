@@ -125,10 +125,13 @@ internal sealed unsafe class AmdAdl : IDisposable
     {
         int displayCount = 0;
         DisplayInfo* displays = null;
-        if (_displayInfo(_context, adapterIndex, &displayCount, &displays, 0) != Ok || displays == null)
+        int status = _displayInfo(_context, adapterIndex, &displayCount, &displays, 0);
+        if (displays == null)
             return null;
         try
         {
+            if (status != Ok || displayCount <= 0 || displayCount > 256)
+                return null;
             for (int i = 0; i < displayCount; i++)
             {
                 DisplayInfo info = displays[i];
@@ -164,7 +167,19 @@ internal sealed unsafe class AmdAdl : IDisposable
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static nint Allocate(int size) => Marshal.AllocCoTaskMem(size);
+    private static nint Allocate(int size)
+    {
+        if (size <= 0)
+            return 0;
+        try
+        {
+            return Marshal.AllocCoTaskMem(size);
+        }
+        catch
+        {
+            return 0;
+        }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct AdapterInfo // 1572 bytes
