@@ -232,7 +232,7 @@ public sealed class MonitorBrightness : IMonitorBrightness
         // Screens may have come back with other levels: profiles set theirs again.
         _applied.Clear();
         // A laptop screen reports its changes, from its keys or Windows' slider, so DispHub shows them as they happen.
-        if (_watch is null && _devices.Values.Any(m => m.IsInternal))
+        if (_watch is null && _devices.Values.Any(_hardware.ReportsChanges))
             _watch = _hardware.WatchChanges(Reread);
         return true;
     }

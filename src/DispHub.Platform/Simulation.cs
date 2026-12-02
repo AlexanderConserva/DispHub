@@ -108,6 +108,8 @@ public sealed class SimulatedBrightness(IHardwareBrightness real, SimulatedMonit
     }
 
     public IDisposable? WatchChanges(Action changed) => real.WatchChanges(changed);
+
+    public bool ReportsChanges(MonitorInfo monitor) => !SimulatedMonitor.Is(monitor.DeviceName) && real.ReportsChanges(monitor);
 }
 
 /// <summary>Real refresh rates and HDR, plus the simulated monitor's.</summary>

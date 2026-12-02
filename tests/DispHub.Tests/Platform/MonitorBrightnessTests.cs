@@ -144,6 +144,27 @@ public sealed class MonitorBrightnessTests : IDisposable
     }
 
     [Fact]
+    public void NonInternalScreenAnsweredByWmi_StartsWatchingChanges()
+    {
+        var dgpuPanel = new MonitorInfo("dgpu-panel", "\\\\.\\DISPLAY5", "NE160WUM-NX2", true, false, false, "BOE0B33");
+        var ddc = new FakeHardware();
+        var wmi = new FakeHardware { Reports = true };
+        wmi.Levels[dgpuPanel.DeviceName] = 74;
+        var hardware = new HardwareBrightness(ddc, wmi);
+
+        using var brightness = new MonitorBrightness(hardware, NullLogger<MonitorBrightness>.Instance);
+        brightness.Start(new Dictionary<string, int>());
+        brightness.Refresh([dgpuPanel]);
+
+        WaitFor(() => brightness.Levels.TryGetValue(dgpuPanel.Key, out int level) && level == 74);
+        WaitFor(() => wmi.Watching is not null);
+
+        wmi.Levels[dgpuPanel.DeviceName] = 42;
+        wmi.Watching!();
+        WaitFor(() => brightness.Levels[dgpuPanel.Key] == 42);
+    }
+
+    [Fact]
     public void Requests_AfterDispose_AreIgnored()
     {
         Start();
@@ -168,6 +189,10 @@ public sealed class MonitorBrightnessTests : IDisposable
             Levels.TryGetValue(monitor.DeviceName, out int level) ? new HardwareLevel(level, 100) : null;
 
         public volatile Action? Watching;
+
+        public bool? Reports { get; init; }
+
+        public bool ReportsChanges(MonitorInfo monitor) => Reports ?? monitor.IsInternal;
 
         public bool WriteLevel(MonitorInfo monitor, int percent)
         {

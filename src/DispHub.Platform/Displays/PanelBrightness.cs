@@ -86,6 +86,42 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
     }
 
     /// <summary>
+    /// Picks the WMI instance that belongs to a monitor: prefers the exact device-path prefix, and falls back to
+    /// <c>DISPLAY\{edidId}\</c> only when <paramref name="edidId"/> is non-empty and matches exactly one active
+    /// instance (e.g. a laptop panel routed through a discrete GPU whose PCI path differs from WMI's).
+    /// </summary>
+    internal static int SelectInstance(IReadOnlyList<string?> instanceNames, string? prefix, string edidId)
+    {
+        if (prefix is not null)
+        {
+            string exact = prefix + "_";
+            for (int i = 0; i < instanceNames.Count; i++)
+            {
+                if (instanceNames[i] is { } name && name.StartsWith(exact, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(edidId))
+            return -1;
+
+        string edidPrefix = $@"DISPLAY\{edidId}\";
+        int match = -1;
+        for (int i = 0; i < instanceNames.Count; i++)
+        {
+            if (instanceNames[i] is { } name && name.StartsWith(edidPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                if (match >= 0)
+                    return -1;
+                match = i;
+            }
+        }
+        return match;
+    }
+
+    public bool ReportsChanges(MonitorInfo monitor) => true;
+
+    /// <summary>
     /// Calls <paramref name="changed"/> whenever a laptop screen's brightness changes (its keys, Windows' slider or
     /// DispHub), as WMI reports it, until disposed. Waits on a thread of its own, a second at a time so it stops soon.
     /// </summary>
@@ -177,13 +213,16 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
     /// <summary>Runs <paramref name="action"/> on the active instance of a WMI class that belongs to this screen.</summary>
     private static T WithInstance<T>(MonitorInfo monitor, string className, InstanceAction<T> action, T fallback)
     {
-        if (!monitor.IsInternal || InstancePrefix(monitor.Key) is not { } prefix)
+        string? prefix = InstancePrefix(monitor.Key);
+        if (prefix is null && string.IsNullOrWhiteSpace(monitor.EdidId))
             return fallback;
         HRESULT coInit = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
         bool uninit = coInit.Succeeded;
         IWbemLocator* locator = null;
         IWbemServices* services = null;
         IEnumWbemClassObject* found = null;
+        var instances = new List<nint>();
+        var names = new List<string?>();
         try
         {
             if (!Connect(&locator, &services))
@@ -203,20 +242,12 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
                 IWbemClassObject* instance = null;
                 uint count = 0;
                 if (found->Next(WaitForever, 1, &instance, &count).Failed || count == 0 || instance == null)
-                    return fallback;
-                try
-                {
-                    if (Text(instance, "InstanceName") is { } name &&
-                        name.StartsWith(prefix + "_", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return action(services, instance);
-                    }
-                }
-                finally
-                {
-                    instance->Release();
-                }
+                    break;
+                instances.Add((nint)instance);
+                names.Add(Text(instance, "InstanceName"));
             }
+            int match = SelectInstance(names, prefix, monitor.EdidId);
+            return match >= 0 ? action(services, (IWbemClassObject*)instances[match]) : fallback;
         }
         catch (COMException)
         {
@@ -225,6 +256,8 @@ internal sealed unsafe class PanelBrightness : IHardwareBrightness
         }
         finally
         {
+            foreach (nint instance in instances)
+                Release((IWbemClassObject*)instance);
             Release(found);
             Release(services);
             Release(locator);

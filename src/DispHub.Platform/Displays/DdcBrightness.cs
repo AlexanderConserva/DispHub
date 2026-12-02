@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Windows.Win32;
@@ -32,21 +33,80 @@ public interface IHardwareBrightness
     /// Windows' slider), until the result is disposed. Null when the screens can't tell, as DDC/CI monitors can't.
     /// </summary>
     IDisposable? WatchChanges(Action changed) => null;
+
+    /// <summary>True when <paramref name="monitor"/> reports outside brightness changes (a laptop screen over WMI).</summary>
+    bool ReportsChanges(MonitorInfo monitor) => monitor.IsInternal;
 }
 
-/// <summary>A laptop's own screen through Windows (WMI), other monitors over DDC/CI.</summary>
+/// <summary>A laptop's own screen through Windows (WMI), other monitors over DDC/CI with a WMI fallback for dGPU-routed panels.</summary>
 public sealed class HardwareBrightness : IHardwareBrightness
 {
-    private readonly DdcBrightness _monitors = new();
-    private readonly PanelBrightness _panel = new();
+    private readonly IHardwareBrightness _monitors;
+    private readonly IHardwareBrightness _panel;
+    private readonly ConcurrentDictionary<string, IHardwareBrightness> _backends = new(StringComparer.OrdinalIgnoreCase);
 
-    public HardwareLevel? ReadLevel(MonitorInfo monitor) =>
-        monitor.IsInternal ? _panel.ReadLevel(monitor) : _monitors.ReadLevel(monitor);
+    public HardwareBrightness()
+        : this(new DdcBrightness(), new PanelBrightness())
+    {
+    }
 
-    public bool WriteLevel(MonitorInfo monitor, int percent) =>
-        monitor.IsInternal ? _panel.WriteLevel(monitor, percent) : _monitors.WriteLevel(monitor, percent);
+    internal HardwareBrightness(IHardwareBrightness monitors, IHardwareBrightness panel)
+    {
+        _monitors = monitors;
+        _panel = panel;
+    }
+
+    public HardwareLevel? ReadLevel(MonitorInfo monitor)
+    {
+        if (_backends.TryGetValue(monitor.Key, out IHardwareBrightness? cached))
+        {
+            if (cached.ReadLevel(monitor) is { } level)
+                return level;
+            _backends.TryRemove(monitor.Key, out _);
+            if (!monitor.IsInternal)
+            {
+                IHardwareBrightness other = ReferenceEquals(cached, _monitors) ? _panel : _monitors;
+                return TryRead(other, monitor);
+            }
+            return null;
+        }
+
+        if (monitor.IsInternal)
+            return TryRead(_panel, monitor);
+        return TryRead(_monitors, monitor) ?? TryRead(_panel, monitor);
+    }
+
+    public bool WriteLevel(MonitorInfo monitor, int percent)
+    {
+        if (_backends.TryGetValue(monitor.Key, out IHardwareBrightness? cached))
+            return cached.WriteLevel(monitor, percent);
+        if (monitor.IsInternal)
+            return TryWrite(_panel, monitor, percent);
+        return TryWrite(_monitors, monitor, percent) || TryWrite(_panel, monitor, percent);
+    }
 
     public IDisposable? WatchChanges(Action changed) => _panel.WatchChanges(changed);
+
+    public bool ReportsChanges(MonitorInfo monitor) =>
+        _backends.TryGetValue(monitor.Key, out IHardwareBrightness? cached)
+            ? cached.ReportsChanges(monitor)
+            : monitor.IsInternal;
+
+    private HardwareLevel? TryRead(IHardwareBrightness backend, MonitorInfo monitor)
+    {
+        if (backend.ReadLevel(monitor) is not { } level)
+            return null;
+        _backends[monitor.Key] = backend;
+        return level;
+    }
+
+    private bool TryWrite(IHardwareBrightness backend, MonitorInfo monitor, int percent)
+    {
+        if (!backend.WriteLevel(monitor, percent))
+            return false;
+        _backends[monitor.Key] = backend;
+        return true;
+    }
 }
 
 /// <summary>
@@ -56,6 +116,8 @@ public sealed class HardwareBrightness : IHardwareBrightness
 public sealed class DdcBrightness : IHardwareBrightness
 {
     private const byte Luminance = 0x10;
+
+    public bool ReportsChanges(MonitorInfo monitor) => false;
 
     public HardwareLevel? ReadLevel(MonitorInfo monitor) => WithMonitor<HardwareLevel?>(monitor.DeviceName, null, Read);
 
