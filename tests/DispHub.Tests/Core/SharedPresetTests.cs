@@ -96,4 +96,25 @@ public sealed class SharedPresetTests
     [InlineData("ftp://getdisphub.com/p/?name=x")]
     [InlineData("disphub://settings?name=x")]
     public void TryParse_RejectsOtherLinks(string? text) => Assert.False(SharedPreset.TryParse(text, out _));
+
+    [Fact]
+    public void TryParse_RepeatedParameters_KeepFirstValue()
+    {
+        Assert.True(SharedPreset.TryParse("disphub://preset?name=First&name=Second&v=70&v=10&b=5&b=-5", out SharedPreset? preset));
+
+        Assert.Equal("First", preset.Name);
+        Assert.Equal(70, preset.Color.Vibrance);
+        Assert.Equal(5, preset.Color.Brightness);
+    }
+
+    [Fact]
+    public void TryParse_OverlongLink_IsRejected()
+    {
+        const string Prefix = "disphub://preset?name=";
+        string atLimit = Prefix + new string('a', 2048 - Prefix.Length);
+        string tooLong = Prefix + new string('a', 2049 - Prefix.Length);
+
+        Assert.True(SharedPreset.TryParse(atLimit, out _));
+        Assert.False(SharedPreset.TryParse(tooLong, out _));
+    }
 }
