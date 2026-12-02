@@ -1,7 +1,6 @@
 // The page a shared profile link opens (getdisphub.com/p/?name=...&v=70). It shows the profile and opens it in
-// DispHub through disphub://preset with the same parameters. The values are only shown here: DispHub checks and
-// limits them again, and asks, before it adds the profile. Keep the limits in step with ColorSettings and
-// SharedPreset in DispHub.Core.
+// DispHub through a disphub://preset link rebuilt from the values shown. DispHub checks and limits them again,
+// and asks, before it adds the profile. Keep the limits in step with ColorSettings and SharedPreset in DispHub.Core.
 (() => {
   const query = new URLSearchParams(location.search);
   const known = ["name", "b", "c", "g", "t", "v", "s"].some((key) => query.has(key));
@@ -44,6 +43,14 @@
   const name = (query.get("name") ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 40) || "Shared preset";
   $("profile-name").textContent = name;
   $("profile-values").textContent = parts.length ? parts.join(" · ") : "Original colours";
-  $("profile-open").href = `disphub://preset${location.search}`;
+  const canonical = new URLSearchParams();
+  canonical.set("name", name);
+  if (brightness !== 0) canonical.set("b", String(brightness));
+  if (contrast !== 0) canonical.set("c", String(contrast));
+  if (gamma !== 1) canonical.set("g", String(gamma));
+  if (temperature !== 6500) canonical.set("t", String(temperature));
+  if (vibrance !== 50) canonical.set("v", String(vibrance));
+  if (shadows !== 0) canonical.set("s", String(shadows));
+  $("profile-open").href = `disphub://preset?${canonical.toString()}`;
   document.title = `${name} · DispHub profile`;
 })();
