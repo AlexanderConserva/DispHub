@@ -21,6 +21,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
     public const string Scheme = "disphub";
     public const string WebPage = "https://getdisphub.com/p/";
     private const string Host = "preset";
+    private const int MaxLinkLength = 2048;
     private static readonly string[] WebHosts = ["getdisphub.com", "www.getdisphub.com"];
 
     /// <summary>The link to share: a web page, so it can be clicked where <c>disphub://</c> links can't.</summary>
@@ -53,7 +54,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
     public static bool TryParse(string? text, [NotNullWhen(true)] out SharedPreset? preset)
     {
         preset = null;
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxLinkLength)
             return false;
 
         string trimmed = text.Trim();
@@ -73,7 +74,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
             int equals = pair.IndexOf('=', StringComparison.Ordinal);
             if (equals <= 0)
                 continue;
-            query[pair[..equals]] = Uri.UnescapeDataString(pair[(equals + 1)..].Replace('+', ' '));
+            query.TryAdd(pair[..equals], Uri.UnescapeDataString(pair[(equals + 1)..].Replace('+', ' ')));
         }
 
         string name = CleanName(query.GetValueOrDefault("name"));
