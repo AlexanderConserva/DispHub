@@ -16,6 +16,19 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Verify release ref and version
+        shell: pwsh
+        run: |
+          $props = [xml](Get-Content Directory.Build.props)
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tagVersion = $env:GITHUB_REF.Substring('refs/tags/v'.Length)
+            if ($tagVersion -ne $version) {
+              throw "Tag version '$tagVersion' does not match Directory.Build.props Version '$version'."
+            }
+          } elseif ($env:GITHUB_REF -ne 'refs/heads/main') {
+            throw "Manual release builds must run from main or a v* tag (got '$env:GITHUB_REF')."
+          }
       - run: dotnet test --project tests/DispHub.Tests/DispHub.Tests.csproj -c Release
       - name: Build MSIX bundle
         shell: pwsh
