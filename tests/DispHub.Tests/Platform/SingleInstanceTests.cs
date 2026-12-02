@@ -72,10 +72,31 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
+    public void SendToFirstInstance_SingleArgumentContainingNewline_IsNotSplit()
+    {
+        string name = "DispHubTest." + Guid.NewGuid().ToString("N");
+        using var first = new SingleInstance(name);
+        using var receivedEvent = new ManualResetEventSlim();
+        string[]? received = null;
+        first.Activated += (_, args) =>
+        {
+            received = args;
+            receivedEvent.Set();
+        };
+        first.StartListening();
+
+        using var second = new SingleInstance(name);
+        Assert.True(second.SendToFirstInstance(["disphub://preset?name=line1\nline2"]));
+        Assert.True(receivedEvent.Wait(Wait, TestContext.Current.CancellationToken));
+        Assert.Equal<string>(["disphub://preset?name=line1\nline2"], received!);
+    }
+
+    [Fact]
     public void SplitArguments_UsesNullAndFallsBackToNewlinesForOlderMessages()
     {
         Assert.Empty(SingleInstance.SplitArguments(""));
-        Assert.Equal<string>(["--a", "line1\nline2", "--b"], SingleInstance.SplitArguments("--a\0line1\nline2\0--b"));
+        Assert.Equal<string>(["disphub://preset?name=a\nb"], SingleInstance.SplitArguments("disphub://preset?name=a\nb\0"));
+        Assert.Equal<string>(["--a", "line1\nline2", "--b"], SingleInstance.SplitArguments("--a\0line1\nline2\0--b\0"));
         Assert.Equal<string>(["--first", "--second"], SingleInstance.SplitArguments("--first\n--second"));
     }
 }
