@@ -87,10 +87,11 @@ internal sealed unsafe class IntelControlLib : IDisposable
         uint deviceCount = 0;
         if (_enumerateDevices(_api, &deviceCount, null) != Success || deviceCount == 0)
             return result;
-        nint* devices = stackalloc nint[(int)Math.Min(deviceCount, 16)];
+        nint* devices = stackalloc nint[16];
         deviceCount = Math.Min(deviceCount, 16);
         if (_enumerateDevices(_api, &deviceCount, devices) != Success)
             return result;
+        deviceCount = Math.Min(deviceCount, 16);
 
         nint* displays = stackalloc nint[32];
         for (int d = 0; d < deviceCount; d++)
@@ -103,6 +104,7 @@ internal sealed unsafe class IntelControlLib : IDisposable
             displayCount = Math.Min(displayCount, 32);
             if (_enumerateDisplays(devices[d], &displayCount, displays) != Success)
                 continue;
+            displayCount = Math.Min(displayCount, 32);
 
             for (int i = 0; i < displayCount; i++)
             {
