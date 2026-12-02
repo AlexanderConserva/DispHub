@@ -106,14 +106,7 @@ public sealed record SharedPreset(string Name, ColorSettings Color)
         return uri.Query.TrimStart('?');
     }
 
-    private static string CleanName(string? name)
-    {
-        string cleaned = new((name ?? "").Where(ch => !char.IsControl(ch)).ToArray());
-        cleaned = cleaned.Trim();
-        if (cleaned.Length == 0)
-            return "Shared preset";
-        return cleaned.Length > ConfigNormalizer.MaxNameLength ? cleaned[..ConfigNormalizer.MaxNameLength] : cleaned;
-    }
+    private static string CleanName(string? name) => ConfigNormalizer.CleanName(name, "Shared preset");
 
     private static int Int(Dictionary<string, string> query, string key, int fallback) =>
         query.TryGetValue(key, out string? value) && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int result)

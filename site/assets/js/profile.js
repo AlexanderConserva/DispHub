@@ -41,7 +41,7 @@
   if (shadows !== 0) parts.push(`Shadows +${shadows}`);
   if (vibrance !== 50) parts.push(`Vibrance ${vibrance}%`);
 
-  const name = (query.get("name") ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, 40) || "Shared preset";
+  const name = (query.get("name") ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 40) || "Shared preset";
   $("profile-name").textContent = name;
   $("profile-values").textContent = parts.length ? parts.join(" · ") : "Original colours";
   $("profile-open").href = `disphub://preset${location.search}`;

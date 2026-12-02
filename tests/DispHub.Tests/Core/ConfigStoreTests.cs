@@ -1,9 +1,11 @@
 // Copyright (c) 2026 The DispHub Authors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Text.RegularExpressions;
 using DispHub.Core.Color;
 using DispHub.Core.Config;
 using DispHub.Core.Model;
+using DispHub.Core.Sharing;
 
 namespace DispHub.Tests.Core;
 
@@ -248,6 +250,49 @@ public sealed class ConfigNormalizerTests
             int r = (v >> 16) & 0xFF, g = (v >> 8) & 0xFF, b = v & 0xFF;
             return (Math.Max(r, Math.Max(g, b)) + Math.Min(r, Math.Min(g, b))) / 510.0;
         }
+    }
+
+    [Fact]
+    public void CleanName_StripsBidiControlsAndKeepsJoinedEmoji()
+    {
+        const string Technologist = "\U0001F9D1\u200D\U0001F4BB";
+        string bidi = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069";
+        string raw = $"\u0000\u001F{bidi}Dev {Technologist}\u007F\u009F";
+
+        Assert.Equal($"Dev {Technologist}", ConfigNormalizer.CleanName(raw, "Profile"));
+        Assert.Equal("Profile", ConfigNormalizer.CleanName(bidi, "Profile"));
+
+        var config = new AppConfig { Profiles = [new Profile { Name = raw }] };
+        ConfigNormalizer.Normalize(config);
+        Assert.Equal($"Dev {Technologist}", config.Profiles[0].Name);
+
+        Assert.True(SharedPreset.TryParse("disphub://preset?name=" + Uri.EscapeDataString(raw), out SharedPreset? preset));
+        Assert.Equal($"Dev {Technologist}", preset.Name);
+    }
+
+    [Fact]
+    public void ProfilePageScript_UsesTheSameBidiNameRule()
+    {
+        const string Technologist = "\U0001F9D1\u200D\U0001F4BB";
+        string bidi = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069";
+        string raw = $"\u0000\u001F{bidi}Dev {Technologist}\u007F\u009F";
+
+        string scriptPath = Path.Combine(FindRepoRoot(), "site", "assets", "js", "profile.js");
+        string script = File.ReadAllText(scriptPath);
+        Match match = Regex.Match(script, @"\.replace\(/([^/]+)/g,\s*""""\)");
+        Assert.True(match.Success, "Could not find the name-cleaning regex in site/assets/js/profile.js");
+
+        var regex = new Regex(match.Groups[1].Value, RegexOptions.CultureInvariant);
+        Assert.Equal($"Dev {Technologist}", regex.Replace(raw, "").Trim());
+        Assert.Equal("", regex.Replace(bidi, "").Trim());
+    }
+
+    private static string FindRepoRoot()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "DispHub.slnx")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("Repository root not found");
     }
 }
 
