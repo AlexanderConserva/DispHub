@@ -80,7 +80,10 @@ public sealed class TrayIcon : IDisposable
 
     public void SetTooltip(string text)
     {
-        _tooltip = text.Length > 127 ? text[..127] : text;
+        string clipped = text.Length > 127 ? text[..127] : text;
+        if (string.Equals(_tooltip, clipped, StringComparison.Ordinal))
+            return;
+        _tooltip = clipped;
         Modify(NOTIFY_ICON_DATA_FLAGS.NIF_TIP | NOTIFY_ICON_DATA_FLAGS.NIF_SHOWTIP);
     }
 
