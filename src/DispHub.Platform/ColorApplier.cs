@@ -312,11 +312,16 @@ public sealed class ColorApplier : IColorApplier
         _quickChecks.AddRange(QuickChecks.Select(delay => now + delay));
     }
 
-    private TimeSpan UntilNextCheck()
+    internal TimeSpan UntilNextCheck()
     {
         DateTimeOffset now = _time.GetUtcNow();
         if (now < _fastUntil)
             return FastInterval;
+        MonitorTargets requested;
+        lock (_gate)
+            requested = _requested;
+        if (!HasSettings(requested) && _quickChecks.Count == 0)
+            return Timeout.InfiniteTimeSpan;
         TimeSpan next = WatchdogInterval;
         // Only while a profile is on: nothing to protect otherwise, and the PC can sleep in peace.
         if (_watched.Count > 0 && (_wasIdle || _idleTime() >= IdleForDimming))
@@ -328,6 +333,9 @@ public sealed class ColorApplier : IColorApplier
         }
         return next;
     }
+
+    private static bool HasSettings(MonitorTargets targets) =>
+        targets.Default is not null || targets.PerMonitor.Values.Any(s => s is not null);
 
     private void RefreshMonitors()
     {
