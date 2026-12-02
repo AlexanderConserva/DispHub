@@ -236,6 +236,89 @@ public sealed class ColorApplierTests : IDisposable
         Assert.True(_applier.RestoreAll(Wait));
     }
 
+    [Fact]
+    public void UntilNextCheck_SleepsOnlyWhenNoSettingsAreRequested()
+    {
+        Assert.Equal(Timeout.InfiniteTimeSpan, _applier.UntilNextCheck());
+
+        _applier.Apply(new MonitorTargets(new Dictionary<string, ColorSettings?> { [FakeBackend.MonitorKey] = null }, null));
+        Assert.Equal(Timeout.InfiniteTimeSpan, _applier.UntilNextCheck());
+
+        _applier.Apply(new MonitorTargets(new Dictionary<string, ColorSettings?> { [FakeBackend.MonitorKey] = Warm }, null));
+        Assert.NotEqual(Timeout.InfiniteTimeSpan, _applier.UntilNextCheck());
+
+        Apply(Warm);
+        Assert.NotEqual(Timeout.InfiniteTimeSpan, _applier.UntilNextCheck());
+    }
+
+    [Fact]
+    public void UntilNextCheck_StaysAwakeWhenHdrMonitorHasAProfileApplied()
+    {
+        var clock = new TestTimeProvider();
+        int watchdogRuns = 0;
+        _backend.Hdr = true;
+        using var applier = new ColorApplier(
+            _backend,
+            Path.Combine(_dir.Path, "hdr-sleep.json"),
+            NullLogger<ColorApplier>.Instance,
+            clock,
+            () =>
+            {
+                Interlocked.Increment(ref watchdogRuns);
+                return TimeSpan.Zero;
+            });
+        applier.Start();
+
+        applier.Apply(new MonitorTargets(new Dictionary<string, ColorSettings?>(), Warm));
+        WaitFor(() => applier.Monitors.Count == 1 && applier.Monitors[0].State == MonitorColorState.Hdr);
+
+        // Advance past the quick checks and wait for one watchdog pass to clear them, then stop the thread before inspecting.
+        clock.Advance(TimeSpan.FromSeconds(10));
+        WaitFor(() => Volatile.Read(ref watchdogRuns) > 0);
+        applier.Dispose();
+
+        Assert.Equal(TimeSpan.FromSeconds(5), applier.UntilNextCheck());
+    }
+
+    [Fact]
+    public void UntilNextCheck_SleepsAfterProfileIsClearedAndQuickChecksFinish()
+    {
+        var clock = new TestTimeProvider();
+        int watchdogRuns = 0;
+        using var applier = new ColorApplier(
+            _backend,
+            Path.Combine(_dir.Path, "clear-sleep.json"),
+            NullLogger<ColorApplier>.Instance,
+            clock,
+            () =>
+            {
+                Interlocked.Increment(ref watchdogRuns);
+                return TimeSpan.Zero;
+            });
+        applier.Start();
+
+        applier.Apply(new MonitorTargets(new Dictionary<string, ColorSettings?>(), Warm));
+        WaitFor(() => _backend.SetCalls == 1);
+        applier.Apply(MonitorTargets.None);
+        WaitFor(() => _backend.SetCalls == 2);
+
+        int before = Volatile.Read(ref watchdogRuns);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        WaitFor(() => Volatile.Read(ref watchdogRuns) > before);
+        applier.Dispose();
+
+        Assert.Equal(Timeout.InfiniteTimeSpan, applier.UntilNextCheck());
+    }
+
+    private sealed class TestTimeProvider : TimeProvider
+    {
+        private long _ticks = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).UtcTicks;
+
+        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
+
+        public void Advance(TimeSpan delta) => Interlocked.Add(ref _ticks, delta.Ticks);
+    }
+
     private void Apply(ColorSettings settings) =>
         _applier.Apply(new MonitorTargets(new Dictionary<string, ColorSettings?>(), settings));
 
